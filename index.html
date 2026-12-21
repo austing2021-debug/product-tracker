@@ -841,7 +841,7 @@ async function runAutoPrice(item){
         src + (d.ok ? "回傳 " + d.raw + " 筆但不符合" : "連不上"))
         .join("、");
       const dbg = (window.__priceDiag || [])
-        .map(d => d.debug ? "狀態" + d.debug.status + "、頁面" +
+        .map(d => d.debug ? "回傳" + d.count + "筆、狀態" + d.debug.status + "、頁面" +
           d.debug.htmlLength + "字、標題「" + d.debug.pageTitle +
           "」、商品連結" + d.debug.rdLinks + "、價格" +
           d.debug.dollarPrices + "、名稱標記" + d.debug.nameMarks +
