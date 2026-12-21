@@ -102,7 +102,7 @@ function parseRdLinks(html: string, offers: Offer[]) {
   });
 }
 
-async function searchFeebee(query: string): Promise<Offer[]> {
+async function searchFeebee(query: string) {
   const url = "https://feebee.com.tw/s/" + encodeURIComponent(query) + "/";
   const res = await fetch(url, {
     headers: {
@@ -112,18 +112,29 @@ async function searchFeebee(query: string): Promise<Offer[]> {
       "Accept-Language": "zh-TW,zh;q=0.9",
     },
   });
-  if (!res.ok) throw new Error("feebee " + res.status);
   const html = await res.text();
   const offers: Offer[] = [];
   parseJsonLd(html, offers);
   parseRdLinks(html, offers);
   const seen = new Set<string>();
-  return offers.filter((o) => {
+  const deduped = offers.filter((o) => {
     const key = o.title + "|" + o.price;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   }).slice(0, 30);
+  const titleMatch = html.match(/<title[^>]*>([^<]*)<\/title>/i);
+  return {
+    offers: deduped,
+    debug: {
+      status: res.status,
+      htmlLength: html.length,
+      pageTitle: titleMatch ? titleMatch[1].trim().slice(0, 80) : "",
+      rdLinks: (html.match(/\/rd\//g) || []).length,
+      ldJson: (html.match(/ld\+json/g) || []).length,
+      dollarPrices: (html.match(/\$\s*[\d,]+/g) || []).length,
+    },
+  };
 }
 
 Deno.serve(async (req) => {
@@ -140,9 +151,10 @@ Deno.serve(async (req) => {
   if (!queries.length) return json({ error: "no query" }, 400);
   const results = await Promise.all(queries.map(async (q) => {
     try {
-      return { query: q, offers: await searchFeebee(q) };
+      const r = await searchFeebee(q);
+      return { query: q, offers: r.offers, debug: r.debug };
     } catch (e) {
-      return { query: q, offers: [], error: String(e) };
+      return { query: q, offers: [], error: String(e), debug: null };
     }
   }));
   const offers = results.flatMap((r) => r.offers);
@@ -152,6 +164,7 @@ Deno.serve(async (req) => {
       query: r.query,
       count: r.offers.length,
       error: r.error || null,
+      debug: r.debug || null,
     })),
   });
 });

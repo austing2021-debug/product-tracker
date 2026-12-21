@@ -787,6 +787,7 @@ async function fetchFeebeePrices(queries){
     });
   if (!res.ok) throw new Error("price proxy " + res.status);
   const data = await res.json();
+  window.__priceDiag = data && data.diag;
   return ((data && data.offers) || [])
     .map(o => ({ source: o.source || "飛比比價", title: o.title || "",
                  price: Number(o.price) || 0, url: o.url || "" }))
@@ -836,9 +837,16 @@ async function runAutoPrice(item){
     if (priceItemId !== item.id) return;
     currentOffers = offers;
     if (!offers.length) {
-      const diagText = Object.entries(diag || {}).map(([src, d]) =>
+      let diagText = Object.entries(diag || {}).map(([src, d]) =>
         src + (d.ok ? "回傳 " + d.raw + " 筆但不符合" : "連不上"))
         .join("、");
+      const dbg = (window.__priceDiag || [])
+        .map(d => d.debug ? "狀態" + d.debug.status + "、頁面" +
+          d.debug.htmlLength + "字、標題「" + d.debug.pageTitle +
+          "」、商品連結" + d.debug.rdLinks + "、價格" +
+          d.debug.dollarPrices : (d.error || ""))
+        .filter(Boolean).join("；");
+      if (dbg) diagText += "；" + dbg;
       box.innerHTML = '<p class="notice">自動查價沒有找到符合的價格（' +
         esc(diagText) + "），可用下方連結手動查，再記錄價格。</p>";
       return;
