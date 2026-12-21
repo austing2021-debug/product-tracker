@@ -102,6 +102,23 @@ function parseRdLinks(html: string, offers: Offer[]) {
   });
 }
 
+// 解析飛比商品群組：itemprop name + lowPrice（飛比彙整的最低價）
+function parseItemprop(html: string, offers: Offer[], pageUrl: string) {
+  const re =
+    /itemprop=["']name["'][^>]*>([^<]{4,120})<\/span>[\s\S]{0,600}?itemprop=["']lowPrice["'][^>]*>([\d,]+)</gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const price = Number(m[2].replace(/,/g, ""));
+    if (!(price > 0)) continue;
+    offers.push({
+      source: "飛比比價最低價",
+      title: decodeEntities(m[1]).trim(),
+      price,
+      url: pageUrl,
+    });
+  }
+}
+
 async function searchFeebee(query: string) {
   const url = "https://feebee.com.tw/s/" + encodeURIComponent(query) + "/";
   const res = await fetch(url, {
@@ -116,6 +133,7 @@ async function searchFeebee(query: string) {
   const offers: Offer[] = [];
   parseJsonLd(html, offers);
   parseRdLinks(html, offers);
+  parseItemprop(html, offers, url);
   const seen = new Set<string>();
   const deduped = offers.filter((o) => {
     const key = o.title + "|" + o.price;
@@ -133,12 +151,6 @@ async function searchFeebee(query: string) {
       rdLinks: (html.match(/\/rd\//g) || []).length,
       ldJson: (html.match(/ld\+json/g) || []).length,
       dollarPrices: (html.match(/\$\s*[\d,]+/g) || []).length,
-      sample: (() => {
-        const m = html.match(/\$\s*[\d,]+/);
-        const i = m && m.index !== undefined ? m.index : html.indexOf("/rd/");
-        return i < 0 ? "" : html.slice(Math.max(0, i - 1500), i + 900)
-          .replace(/[A-Za-z0-9_-]{40,}/g, "TOKEN");
-      })(),
     },
   };
 }

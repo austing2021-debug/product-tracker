@@ -847,9 +847,6 @@ async function runAutoPrice(item){
           d.debug.dollarPrices : (d.error || ""))
         .filter(Boolean).join("；");
       if (dbg) diagText += "；" + dbg;
-      const sample = (window.__priceDiag || [])
-        .map(d => d.debug && d.debug.sample).filter(Boolean)[0];
-      if (sample) diagText += "；片段：" + sample;
       box.innerHTML = '<p class="notice">自動查價沒有找到符合的價格（' +
         esc(diagText) + "），可用下方連結手動查，再記錄價格。</p>";
       return;
