@@ -134,8 +134,9 @@ async function searchFeebee(query: string) {
       ldJson: (html.match(/ld\+json/g) || []).length,
       dollarPrices: (html.match(/\$\s*[\d,]+/g) || []).length,
       sample: (() => {
-        const i = html.indexOf("/rd/");
-        return i < 0 ? "" : html.slice(Math.max(0, i - 300), i + 900)
+        const m = html.match(/\$\s*[\d,]+/);
+        const i = m && m.index !== undefined ? m.index : html.indexOf("/rd/");
+        return i < 0 ? "" : html.slice(Math.max(0, i - 1500), i + 900)
           .replace(/[A-Za-z0-9_-]{40,}/g, "TOKEN");
       })(),
     },
