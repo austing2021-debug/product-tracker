@@ -133,6 +133,7 @@ h2{font-size:17px;margin:4px 0 8px}
       <input type="hidden" id="f-id">
       <label>條碼</label><input id="f-barcode" inputmode="numeric">
       <label>名稱 *</label><input id="f-name" required placeholder="商品名稱">
+      <p class="small" id="nameHint" style="display:none;margin:4px 0 0"></p>
       <div class="grid2">
         <div><label>品牌</label><input id="f-brand"></div>
         <div><label>品項分類</label>
@@ -146,8 +147,12 @@ h2{font-size:17px;margin:4px 0 8px}
           <input id="f-price" type="number" min="0" step="any"></div>
         <div><label>購買日期</label><input id="f-buyDate" type="date"></div>
         <div><label>有效日期</label><input id="f-expiry" type="date"></div>
+        <div><label>產地</label><input id="f-origin" placeholder="台灣"></div>
+        <div><label>製造商</label><input id="f-manufacturer" placeholder="製造廠商"></div>
+        <div><label>製造日期</label><input id="f-mfgDate" type="date"></div>
       </div>
       <label>圖片網址</label><input id="f-image" type="url" placeholder="https://…">
+      <div id="imagePreview" style="margin-top:8px"></div>
       <label>備註</label><textarea id="f-note" rows="2"></textarea>
       <div class="row" style="margin-top:14px">
         <button type="submit" class="btn-primary grow" id="btnSave">儲存商品</button>
@@ -240,6 +245,8 @@ const todayStr = () => {
   return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") +
          "-" + String(d.getDate()).padStart(2,"0");
 };
+// 圖片網址正規化：http 升級 https（避免混合內容被擋）、去空白
+const normalizeImageUrl = u => String(u || "").trim().replace(/^http:\/\//i, "https://");
 function toast(msg){
   const t = $("toast"); t.textContent = msg; t.style.display = "block";
   clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2600);
@@ -391,7 +398,8 @@ function visibleItems(){
   let list = state.items.filter(i => {
     if (cat && i.category !== cat) return false;
     if (!q) return true;
-    return [i.name, i.barcode, i.brand, i.location, i.category, i.spec, i.store]
+    return [i.name, i.barcode, i.brand, i.location, i.category, i.spec, i.store,
+            i.origin, i.manufacturer]
       .some(v => String(v || "").toLowerCase().includes(q));
   });
   const byExpiry = (a, b) => {
@@ -421,8 +429,9 @@ function renderList(){
   }
   $("itemList").innerHTML = list.map(i => {
     const low = lowestPrice(i);
-    const img = i.image
-      ? '<img src="' + esc(i.image) + '" alt="" loading="lazy" onerror="this.outerHTML=\'<div class=noimg>📦</div>\'">'
+    const imgUrl = normalizeImageUrl(i.image);
+    const img = imgUrl
+      ? '<img src="' + esc(imgUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<div class=noimg title=圖片載入失敗>📦</div>\'">'
       : '<div class="noimg">📦</div>';
     return '<div class="card"><div class="item">' + img +
       '<div class="grow"><h3>' + esc(i.name) + '</h3>' +
@@ -432,6 +441,9 @@ function renderList(){
       '</div>' +
       '<div class="meta">' +
         [i.brand, i.spec].filter(Boolean).map(esc).join("・") +
+        (i.origin ? "<br>產地 " + esc(i.origin) : "") +
+        (i.manufacturer ? "<br>製造商 " + esc(i.manufacturer) : "") +
+        (i.mfgDate ? "<br>製造日期 " + esc(i.mfgDate) : "") +
         (i.barcode ? "<br>條碼 " + esc(i.barcode) : "") +
         (i.location ? "<br>📍 " + esc(i.location) : "") +
         (i.price ? "<br>購買價 NT$" + esc(i.price) +
@@ -454,17 +466,31 @@ function renderAll(){ renderCategoryOptions(); renderStats(); renderList(); }
 
 /* ===== 表單（新增/編輯） ===== */
 const FIELDS = ["barcode","name","brand","category","spec","qty","location",
-                "store","price","buyDate","expiry","image","note"];
+                "store","price","buyDate","expiry","origin","manufacturer",
+                "mfgDate","image","note"];
+function updateImagePreview(){
+  const box = $("imagePreview");
+  const url = normalizeImageUrl($("f-image").value);
+  if (!url) { box.innerHTML = ""; return; }
+  box.innerHTML = '<img src="' + esc(url) + '" alt="商品圖片預覽" ' +
+    'referrerpolicy="no-referrer" style="max-width:160px;max-height:160px;' +
+    'border-radius:10px;border:1px solid #e5d9c3" ' +
+    'onerror="this.outerHTML=\'<p class=notice>⚠️ 圖片載入失敗，請確認網址是否正確，或換一張圖片網址。</p>\'">';
+}
+$("f-image").addEventListener("input", updateImagePreview);
 function clearForm(){
   $("itemForm").reset();
   $("f-id").value = ""; $("f-qty").value = 1;
   $("formTitle").textContent = "商品資料";
   $("btnSave").textContent = "儲存商品";
+  $("nameHint").style.display = "none";
+  updateImagePreview();
 }
 function fillForm(item){
   clearForm();
   $("f-id").value = item.id || "";
   FIELDS.forEach(f => { $("f-" + f).value = item[f] ?? ""; });
+  updateImagePreview();
   if (item.id) {
     $("formTitle").textContent = "編輯商品";
     $("btnSave").textContent = "儲存變更";
@@ -595,6 +621,29 @@ $("priceHistory").addEventListener("click", e => {
 $("btnClosePrice").addEventListener("click", () => $("priceDialog").close());
 
 /* ===== 條碼查商品（Open Food Facts） ===== */
+const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
+// 英文名自動翻繁中（MyMemory 免費 API，支援 CORS）；失敗/額度用完回傳 null
+async function translateToZh(text){
+  text = String(text || "").trim();
+  if (!text || hasChinese(text)) return null;
+  try {
+    const res = await fetch("https://api.mymemory.translated.net/get?q=" +
+      encodeURIComponent(text) + "&langpair=en|zh-TW");
+    if (!res.ok) return null;
+    const data = await res.json();
+    const t = data && data.responseData && data.responseData.translatedText;
+    if (!t || /MYMEMORY WARNING/i.test(t) || !hasChinese(t)) return null;
+    return t.trim();
+  } catch(e) { return null; }
+}
+const COUNTRY_ZH = { "Taiwan":"台灣", "China":"中國", "Japan":"日本",
+  "South Korea":"韓國", "Korea":"韓國", "United States":"美國", "USA":"美國",
+  "Thailand":"泰國", "Vietnam":"越南", "Malaysia":"馬來西亞",
+  "Indonesia":"印尼", "Philippines":"菲律賓", "Australia":"澳洲",
+  "New Zealand":"紐西蘭", "Germany":"德國", "France":"法國",
+  "Italy":"義大利", "Netherlands":"荷蘭", "United Kingdom":"英國" };
+const countryZh = s => String(s || "").split(",")
+  .map(x => COUNTRY_ZH[x.trim()] || x.trim()).filter(Boolean).join("、");
 async function lookupBarcode(barcode){
   barcode = String(barcode || "").replace(/\D/g, "");
   const msg = $("lookupMsg"), links = $("lookupLinks");
@@ -614,21 +663,50 @@ async function lookupBarcode(barcode){
   try {
     const res = await fetch("https://world.openfoodfacts.org/api/v2/product/" +
       encodeURIComponent(barcode) +
-      ".json?fields=product_name,product_name_zh,brands,quantity,image_front_small_url,categories");
+      ".json?lc=zh&fields=product_name,product_name_zh,product_name_zh-TW," +
+      "generic_name,generic_name_zh,brands,brands_zh,quantity," +
+      "image_front_url,image_front_small_url,image_url,categories," +
+      "origins,origins_zh,manufacturing_places,manufacturing_places_zh," +
+      "countries,countries_zh,manufacturer,manufacturers");
     if (res.ok) {
       const data = await res.json();
       if (data && data.status === 1 && data.product) found = data.product;
     }
   } catch(e) { /* 網路或 CORS 失敗：降級為手動填寫 */ }
-  if (found && (found.product_name_zh || found.product_name)) {
+  const zhName = found && (found["product_name_zh-TW"] || found.product_name_zh ||
+                           found.generic_name_zh);
+  const enName = found && (found.product_name || found.generic_name);
+  if (found && (zhName || enName)) {
+    let name = zhName || enName || "";
+    let brand = (found.brands_zh || found.brands || "").split(",")[0].trim();
+    let translated = false;
+    // 只有英文名/品牌時自動翻繁中；翻譯失敗保留英文，不擋流程
+    if (!hasChinese(name)) {
+      const t = await translateToZh(name);
+      if (t) { name = t; translated = true; }
+    }
+    if (brand && !hasChinese(brand)) {
+      const t = await translateToZh(brand);
+      if (t) brand = t;
+    }
+    const origin = found.origins_zh || countryZh(found.origins) ||
+      found.manufacturing_places_zh || countryZh(found.manufacturing_places) ||
+      found.countries_zh || countryZh(found.countries) || "";
+    const manufacturer = found.manufacturer || found.manufacturers ||
+      (found.brands || "").split(",")[0].trim() || "";
     fillForm({
-      barcode,
-      name: found.product_name_zh || found.product_name || "",
-      brand: (found.brands || "").split(",")[0].trim(),
+      barcode, name, brand,
       spec: found.quantity || "",
-      image: found.image_front_small_url || "",
+      image: normalizeImageUrl(found.image_front_url ||
+             found.image_url || found.image_front_small_url || ""),
+      origin, manufacturer,
       category: "食品", qty: 1
     });
+    if (translated) {
+      const hint = $("nameHint");
+      hint.textContent = "名稱為自動翻譯（原文：" + enName + "），可修改。";
+      hint.style.display = "";
+    }
     msg.textContent = "查到商品資料，已帶入下方表單，請確認後儲存。";
   } else {
     clearForm();
