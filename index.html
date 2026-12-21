@@ -52,14 +52,26 @@ label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
 .empty-card{grid-column:1/-1}
 .product-card{background:var(--card);border-radius:22px;padding:18px;
   box-shadow:0 6px 24px rgba(60,50,20,.08);display:flex;flex-direction:column}
-.product-img{height:190px;border-radius:16px;background:#f7f7f5;overflow:hidden;
-  display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+a.product-img{height:190px;border-radius:16px;background:#f7f7f5;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;margin-bottom:14px;
+  text-decoration:none;box-shadow:0 8px 20px rgba(60,50,20,.16);
+  transition:transform .15s ease,box-shadow .15s ease}
+a.product-img:hover,a.product-img:focus-visible{transform:translateY(-3px);
+  box-shadow:0 14px 28px rgba(60,50,20,.22)}
+a.product-img:active{transform:translateY(-1px);
+  box-shadow:0 6px 14px rgba(60,50,20,.18)}
 .product-img img{width:100%;height:100%;object-fit:contain}
 .product-img .noimg{color:var(--muted);font-size:15px;text-decoration:underline}
-.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
-.product-card h3{margin:0 0 4px;font-size:19px;line-height:1.35}
-.subtitle{font-size:14px;color:var(--muted);margin-bottom:8px}
-.meta{font-size:13px;color:var(--muted);line-height:1.6}
+.product-card h3{margin:0 0 10px;font-size:19px;line-height:1.35}
+.card-info{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;
+  align-items:center}
+.info-row{display:flex;gap:8px;font-size:14px;line-height:1.9;min-width:0}
+.info-row .info-label{color:var(--muted);flex:none;width:42px}
+.info-row .info-value{overflow-wrap:anywhere}
+.qty-box{background:#f7f7f5;border-radius:14px;min-width:76px;text-align:center;
+  padding:10px 12px}
+.qty-box span{display:block;font-size:12px;color:var(--muted)}
+.qty-box b{display:block;font-size:24px;line-height:1.25}
 .badge{display:inline-block;font-size:12px;padding:3px 12px;border-radius:99px;
   background:#f0efe9;color:#6b6252}
 .badge.warn{background:var(--warn-bg);color:var(--warn-ink);font-weight:700}
@@ -67,10 +79,9 @@ label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
 .card-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
   margin-top:14px;padding-top:4px}
 .card-actions button{border-radius:99px;background:#fff;min-height:38px;
-  padding:7px 16px;box-shadow:0 3px 10px rgba(60,50,20,.14);font-size:14px}
+  padding:7px 15px;box-shadow:0 3px 10px rgba(60,50,20,.14);font-size:14px}
 .card-actions .btn-danger{background:#fff;color:var(--danger-ink)}
-.qty{display:inline-flex;align-items:center;gap:6px}
-.qty button{width:34px;height:34px;min-height:34px;padding:0;font-size:17px}
+.card-actions .badge{padding:6px 14px;font-size:13px}
 .fab-stack{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));
   z-index:20;display:flex;flex-direction:column;gap:12px}
 .fab{width:56px;height:56px;min-height:56px;border-radius:50%;background:#fff;
@@ -92,7 +103,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
 .empty{text-align:center;color:var(--muted);padding:36px 10px;line-height:1.8}
 dialog{border:0;border-radius:18px;padding:0;max-width:min(94vw,560px);width:100%;
-  box-shadow:0 18px 50px rgba(60,45,10,.28)}
+  box-shadow:0 18px 50px rgba(60,45,10,.28);
   background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(60,45,10,.45)}
 .dialog-body{padding:18px;max-height:88vh;overflow:auto}
@@ -186,6 +197,7 @@ h2{font-size:17px;margin:4px 0 8px}
       <p class="small" id="nameHint" style="display:none;margin:4px 0 0"></p>
       <label>圖片網址</label><input id="f-image" type="url" placeholder="https://…">
       <div id="f-imagePreview" style="margin-top:8px"></div>
+      <label>商品網址</label><input id="f-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="f-note" rows="2"></textarea>
       <div class="row" style="margin-top:14px">
         <button type="submit" class="btn-primary grow" id="btnSave">儲存商品</button>
@@ -229,6 +241,11 @@ h2{font-size:17px;margin:4px 0 8px}
 <dialog id="editDialog">
   <form class="dialog-body" id="editForm">
     <h2 id="editTitle">編輯商品資料卡</h2>
+    <div class="row" style="margin:10px 0 2px">
+      <button type="button" id="btnEditSearch" class="btn-yellow">🔍 搜尋網路資料</button>
+      <span class="small">用條碼再查一次網路資料，只補空白欄位，不覆蓋已填內容</span>
+    </div>
+    <p class="notice" id="editSearchMsg"></p>
     <input type="hidden" id="e-id">
       <div class="grid2">
         <div><label>商品名稱 *</label><input id="e-name" required placeholder="商品名稱"></div>
@@ -260,6 +277,7 @@ h2{font-size:17px;margin:4px 0 8px}
       </div>
       <label>圖片網址</label><input id="e-image" type="url" placeholder="https://…">
       <div id="e-imagePreview" style="margin-top:8px"></div>
+      <label>商品網址</label><input id="e-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="e-note" rows="2"></textarea>
     <div class="row" style="margin-top:16px">
       <button type="submit" class="btn-primary grow">儲存變更</button>
@@ -499,6 +517,14 @@ function visibleItems(){
     list.sort((a,b) => (Number(a.qty)||0) - (Number(b.qty)||0));
   return list;
 }
+function productPageUrl(item){
+  if (item.productUrl) return normalizeImageUrl(item.productUrl);
+  if (item.barcode)
+    return "https://world.openfoodfacts.org/product/" +
+      encodeURIComponent(item.barcode);
+  return "https://www.google.com/search?q=" +
+    encodeURIComponent(item.name || "");
+}
 function renderList(){
   const list = visibleItems();
   if (!list.length) {
@@ -508,45 +534,30 @@ function renderList(){
       "</div>";
     return;
   }
+  const row = (label, value) =>
+    '<div class="info-row"><span class="info-label">' + label +
+    '</span><span class="info-value">' + (value ? esc(value) : "—") +
+    "</span></div>";
   $("itemList").innerHTML = list.map(i => {
-    const low = lowestPrice(i);
     const imgUrl = normalizeImageUrl(i.image);
     const img = imgUrl
       ? '<img src="' + esc(imgUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<div class=noimg>無圖片</div>\'">'
       : '<div class="noimg">無圖片</div>';
-    const tags = [
-      i.category ? '<span class="badge">' + esc(i.category) + '</span>' : "",
-      i.origin ? '<span class="badge">' + esc(i.origin) + '</span>' : "",
-      expiryBadge(i)
-    ].join("");
-    const subtitle = [i.brand, i.spec].filter(Boolean).map(esc).join("・");
-    const meta = [
-      i.barcode ? "條碼 " + esc(i.barcode) : "",
-      i.manufacturer ? "製造廠商 " + esc(i.manufacturer) : "",
-      (i.mfgDate || i.shelfLife)
-        ? [i.mfgDate ? "製造日期 " + esc(i.mfgDate) : "",
-           i.shelfLife ? "有效期限 " + esc(i.shelfLife) : ""]
-          .filter(Boolean).join("・") : "",
-      i.expiry ? "有效日期 " + esc(i.expiry) : "",
-      (i.store || i.buyDate || i.price)
-        ? "購買 " + [i.store, i.buyDate,
-            i.price ? "NT$" + esc(i.price) : ""]
-          .filter(Boolean).map(esc).join("・") : "",
-      low !== null ? "歷史最低 NT$" + low : "",
-      i.note ? esc(i.note) : ""
-    ].filter(Boolean).join("<br>");
     return '<article class="product-card">' +
-      '<div class="product-img">' + img + '</div>' +
-      (tags ? '<div class="tags">' + tags + '</div>' : "") +
+      '<a class="product-img" href="' + esc(productPageUrl(i)) +
+        '" target="_blank" rel="noopener" title="開啟商品網頁" ' +
+        'aria-label="開啟「' + esc(i.name) + '」商品網頁">' + img + '</a>' +
       '<h3>' + esc(i.name) + '</h3>' +
-      (subtitle ? '<div class="subtitle">✦ ' + subtitle + '</div>' : "") +
-      (meta ? '<div class="meta">' + meta + '</div>' : "") +
+      '<div class="card-info"><div>' +
+        row("條碼", i.barcode) +
+        row("品牌", i.brand) +
+        row("產地", i.origin) +
+      '</div><div class="qty-box"><span>數量</span><b>' +
+        esc(i.qty ?? 1) + '</b></div></div>' +
       '<div class="card-actions">' +
-        '<span class="qty"><button data-act="dec" data-id="' + esc(i.id) + '" aria-label="數量減少">−</button>' +
-        '<b>' + esc(i.qty ?? 1) + '</b>' +
-        '<button data-act="inc" data-id="' + esc(i.id) + '" aria-label="數量增加">＋</button></span>' +
+        (i.category ? '<span class="badge">' + esc(i.category) + '</span>' : "") +
         '<span class="grow"></span>' +
-        '<button data-act="price" data-id="' + esc(i.id) + '">查價格</button>' +
+        '<button data-act="price" data-id="' + esc(i.id) + '">查價</button>' +
         '<button data-act="edit" data-id="' + esc(i.id) + '">編輯</button>' +
         '<button class="btn-danger" data-act="del" data-id="' + esc(i.id) + '">刪除</button>' +
       '</div></article>';
@@ -557,7 +568,7 @@ function renderAll(){ renderCategoryOptions(); renderStats(); renderList(); }
 /* ===== 表單（新增/編輯） ===== */
 const FIELDS = ["name","barcode","category","brand","manufacturer","origin",
                 "mfgDate","shelfLife","expiry","store","buyDate","price",
-                "spec","qty","image","note"];
+                "spec","qty","image","productUrl","note"];
 function updateImagePreview(prefix){
   const box = $(prefix + "-imagePreview");
   const url = normalizeImageUrl($(prefix + "-image").value);
@@ -640,6 +651,7 @@ $("btnClearForm").addEventListener("click", clearForm);
 function openEditDialog(item){
   fillForm(item, "e");
   $("editTitle").textContent = "編輯商品資料卡：" + item.name;
+  $("editSearchMsg").textContent = "";
   const dlg = $("editDialog");
   if (!dlg.open) dlg.showModal();
   $("e-name").focus();
@@ -658,10 +670,7 @@ $("itemList").addEventListener("click", e => {
   const item = state.items.find(i => i.id === btn.dataset.id);
   if (!item) return;
   const act = btn.dataset.act;
-  if (act === "inc" || act === "dec") {
-    item.qty = Math.max(0, (Number(item.qty) || 0) + (act === "inc" ? 1 : -1));
-    touch(); renderAll();
-  } else if (act === "edit") {
+  if (act === "edit") {
     openEditDialog(item);
   } else if (act === "del") {
     if (confirm("確定刪除「" + item.name + "」？此動作無法復原。")) {
@@ -752,7 +761,7 @@ const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
 // 英文名自動翻繁中（MyMemory 免費 API，支援 CORS）；失敗/額度用完回傳 null
 async function translateToZh(text){
   text = String(text || "").trim();
-  if (!text || hasChinese(text)) return null;
+  if (!text || hasChinese(text) || !/[A-Za-z]/.test(text)) return null;
   try {
     const res = await fetch("https://api.mymemory.translated.net/get?q=" +
       encodeURIComponent(text) + "&langpair=en|zh-TW");
@@ -771,21 +780,7 @@ const COUNTRY_ZH = { "Taiwan":"台灣", "China":"中國", "Japan":"日本",
   "Italy":"義大利", "Netherlands":"荷蘭", "United Kingdom":"英國" };
 const countryZh = s => String(s || "").split(",")
   .map(x => COUNTRY_ZH[x.trim()] || x.trim()).filter(Boolean).join("、");
-async function lookupBarcode(barcode){
-  barcode = String(barcode || "").replace(/\D/g, "");
-  const msg = $("lookupMsg"), links = $("lookupLinks");
-  links.innerHTML = "";
-  if (!barcode) { msg.textContent = "請先輸入或掃描條碼。"; return; }
-  $("barcodeInput").value = barcode;
-  $("f-barcode").value = barcode;
-  // 已有紀錄：直接帶入編輯
-  const existing = state.items.find(i => i.barcode === barcode);
-  if (existing) {
-    msg.textContent = "這個條碼已有紀錄「" + existing.name + "」，已開啟編輯視窗。";
-    openEditDialog(existing);
-    return;
-  }
-  msg.textContent = "查詢中…（Open Food Facts）";
+async function fetchProductByBarcode(barcode){
   let found = null;
   try {
     const res = await fetch("https://world.openfoodfacts.org/api/v2/product/" +
@@ -799,39 +794,58 @@ async function lookupBarcode(barcode){
       const data = await res.json();
       if (data && data.status === 1 && data.product) found = data.product;
     }
-  } catch(e) { /* 網路或 CORS 失敗：降級為手動填寫 */ }
-  const zhName = found && (found["product_name_zh-TW"] || found.product_name_zh ||
-                           found.generic_name_zh);
-  const enName = found && (found.product_name || found.generic_name);
-  if (found && (zhName || enName)) {
-    let name = zhName || enName || "";
-    let brand = (found.brands_zh || found.brands || "").split(",")[0].trim();
-    let translated = false;
-    // 只有英文名/品牌時自動翻繁中；翻譯失敗保留英文，不擋流程
-    if (!hasChinese(name)) {
-      const t = await translateToZh(name);
-      if (t) { name = t; translated = true; }
-    }
-    if (brand && !hasChinese(brand)) {
-      const t = await translateToZh(brand);
-      if (t) brand = t;
-    }
-    const origin = found.origins_zh || countryZh(found.origins) ||
+  } catch(e) { /* 網路或 CORS 失敗 */ }
+  if (!found) return null;
+  const zhName = found["product_name_zh-TW"] || found.product_name_zh ||
+                 found.generic_name_zh;
+  const enName = found.product_name || found.generic_name;
+  if (!zhName && !enName) return null;
+  let name = zhName || enName || "";
+  let brand = (found.brands_zh || found.brands || "").split(",")[0].trim();
+  let translated = false;
+  if (!hasChinese(name)) {
+    const t = await translateToZh(name);
+    if (t) { name = t; translated = true; }
+  }
+  if (brand && !hasChinese(brand)) {
+    const t = await translateToZh(brand);
+    if (t) brand = t;
+  }
+  return {
+    barcode, name, brand, translated, enName: enName || "",
+    spec: found.quantity || "",
+    image: normalizeImageUrl(found.image_front_url ||
+           found.image_url || found.image_front_small_url || ""),
+    origin: found.origins_zh || countryZh(found.origins) ||
       found.manufacturing_places_zh || countryZh(found.manufacturing_places) ||
-      found.countries_zh || countryZh(found.countries) || "";
-    const manufacturer = found.manufacturer || found.manufacturers ||
-      (found.brands || "").split(",")[0].trim() || "";
-    fillForm({
-      barcode, name, brand,
-      spec: found.quantity || "",
-      image: normalizeImageUrl(found.image_front_url ||
-             found.image_url || found.image_front_small_url || ""),
-      origin, manufacturer,
-      category: "食品", qty: 1
-    });
-    if (translated) {
+      found.countries_zh || countryZh(found.countries) || "",
+    manufacturer: found.manufacturer || found.manufacturers ||
+      (found.brands || "").split(",")[0].trim() || "",
+    category: "食品", qty: 1,
+    productUrl: "https://world.openfoodfacts.org/product/" +
+      encodeURIComponent(barcode)
+  };
+}
+async function lookupBarcode(barcode){
+  barcode = String(barcode || "").replace(/\D/g, "");
+  const msg = $("lookupMsg"), links = $("lookupLinks");
+  links.innerHTML = "";
+  if (!barcode) { msg.textContent = "請先輸入或掃描條碼。"; return; }
+  $("barcodeInput").value = barcode;
+  $("f-barcode").value = barcode;
+  const existing = state.items.find(i => i.barcode === barcode);
+  if (existing) {
+    msg.textContent = "這個條碼已有紀錄「" + existing.name + "」，已開啟編輯視窗。";
+    openEditDialog(existing);
+    return;
+  }
+  msg.textContent = "查詢中…（Open Food Facts）";
+  const found = await fetchProductByBarcode(barcode);
+  if (found) {
+    fillForm(found);
+    if (found.translated) {
       const hint = $("nameHint");
-      hint.textContent = "名稱為自動翻譯（原文：" + enName + "），可修改。";
+      hint.textContent = "名稱為自動翻譯（原文：" + found.enName + "），可修改。";
       hint.style.display = "";
     }
     msg.textContent = "查到商品資料，已帶入下方表單，請確認後儲存。";
@@ -848,6 +862,48 @@ async function lookupBarcode(barcode){
   }
   $("f-name").focus();
 }
+$("btnEditSearch").addEventListener("click", async () => {
+  const msg = $("editSearchMsg");
+  const barcode = $("e-barcode").value.replace(/\D/g, "");
+  if (!barcode) { msg.textContent = "請先填條碼，再按搜尋網路資料。"; return; }
+  const btn = $("btnEditSearch");
+  btn.disabled = true; btn.textContent = "搜尋中…";
+  msg.textContent = "用條碼 " + barcode + " 查詢網路資料中…";
+  try {
+    const found = await fetchProductByBarcode(barcode);
+    if (!found) {
+      msg.innerHTML = "公開資料庫查不到這個條碼的其他資料，可用 " +
+        '<a target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
+        encodeURIComponent(barcode) + '">Google 搜條碼 ↗</a> 或 ' +
+        '<a target="_blank" rel="noopener" href="https://feebee.com.tw/s/?q=' +
+        encodeURIComponent(barcode) + '">飛比搜條碼 ↗</a> 手動找，再填回欄位。';
+      return;
+    }
+    const labels = { name:"商品名稱", brand:"品牌", category:"品項分類",
+      manufacturer:"製造廠商", origin:"產地", spec:"規格",
+      image:"圖片網址", productUrl:"商品網址" };
+    const filled = [];
+    Object.keys(labels).forEach(f => {
+      const el = $("e-" + f);
+      const value = found[f];
+      if (!el || !value) return;
+      const blank = !el.value.trim();
+      // 名稱目前不是中文、查到中文名時也帶入（例如泰文名換中文名）
+      const nameUpgrade = f === "name" && !hasChinese(el.value) &&
+                          hasChinese(value);
+      if (blank || nameUpgrade) {
+        el.value = value;
+        filled.push(labels[f]);
+      }
+    });
+    updateImagePreview("e");
+    msg.textContent = filled.length
+      ? "已帶入：" + filled.join("、") + "。確認後按「儲存變更」。"
+      : "查到了，但欄位都已填好，沒有其他可補的資料。";
+  } finally {
+    btn.disabled = false; btn.textContent = "🔍 搜尋網路資料";
+  }
+});
 $("btnLookup").addEventListener("click", () => lookupBarcode($("barcodeInput").value));
 $("barcodeInput").addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); lookupBarcode(e.target.value); }
