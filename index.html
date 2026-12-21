@@ -991,6 +991,7 @@ async function fetchProductByBarcode(barcode){
     ]);
     image = foundImages.find(Boolean) || "";
   }
+  const first = hits[0];
   const known = KNOWN_PRODUCTS[barcode];
   let productUrl = "https://" + first.host + "/product/" +
     encodeURIComponent(barcode);
@@ -1001,7 +1002,6 @@ async function fetchProductByBarcode(barcode){
     if (!image && known.image) image = known.image;
     if (known.productUrl) productUrl = known.productUrl;
   }
-  const first = hits[0];
   return {
     barcode, name, brand, translated,
     enName: enName || origName || "",
@@ -1110,6 +1110,8 @@ $("btnEditSearch").addEventListener("click", async () => {
     } else {
       msg.textContent = text;
     }
+  } catch(e) {
+    msg.textContent = "搜尋失敗，請檢查網路後再試一次。";
   } finally {
     btn.disabled = false; btn.textContent = "🔍 搜尋網路資料";
   }
