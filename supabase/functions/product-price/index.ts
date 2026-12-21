@@ -102,19 +102,20 @@ function parseRdLinks(html: string, offers: Offer[]) {
   });
 }
 
-// 解析飛比商品群組：itemprop name + lowPrice（飛比彙整的最低價）
-function parseItemprop(html: string, offers: Offer[], pageUrl: string) {
+// 解析飛比商品卡：item-name / aria-label NT$價格 / item-store
+function parseItemCards(html: string, offers: Offer[]) {
   const re =
-    /itemprop=["']name["'][^>]*>([^<]{4,120})<\/span>[\s\S]{0,600}?itemprop=["']lowPrice["'][^>]*>([\d,]+)</gi;
+    /<a[^>]*href=["']([^"']+)["'][^>]*data-qa-id=["']item-image-\d+["'][^>]*>[\s\S]{0,400}?data-qa-id=["']item-name["'][^>]*>([^<]{4,160})<\/h2>[\s\S]{0,1200}?aria-label=["']NT\$([\d,]+)["'](?:[\s\S]{0,1200}?data-qa-id=["']item-store-\d+["'][^>]*>([^<]{2,60}))?/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
-    const price = Number(m[2].replace(/,/g, ""));
+    const price = Number(m[3].replace(/,/g, ""));
     if (!(price > 0)) continue;
+    const shop = m[4] ? decodeEntities(m[4]).trim() : "";
     offers.push({
-      source: "飛比比價最低價",
-      title: decodeEntities(m[1]).trim(),
+      source: shop ? "飛比・" + shop : "飛比比價",
+      title: decodeEntities(m[2]).trim(),
       price,
-      url: pageUrl,
+      url: m[1].startsWith("http") ? m[1] : "https://feebee.com.tw" + m[1],
     });
   }
 }
@@ -133,7 +134,7 @@ async function searchFeebee(query: string) {
   const offers: Offer[] = [];
   parseJsonLd(html, offers);
   parseRdLinks(html, offers);
-  parseItemprop(html, offers, url);
+  parseItemCards(html, offers);
   const seen = new Set<string>();
   const deduped = offers.filter((o) => {
     const key = o.title + "|" + o.price;
@@ -151,16 +152,6 @@ async function searchFeebee(query: string) {
       rdLinks: (html.match(/\/rd\//g) || []).length,
       ldJson: (html.match(/ld\+json/g) || []).length,
       dollarPrices: (html.match(/\$\s*[\d,]+/g) || []).length,
-      nameMarks: (html.match(/itemprop=["']name["']/g) || []).length,
-      lowPriceMarks: (html.match(/itemprop=["']lowPrice["']/g) || []).length,
-      parsed: offers.length,
-      sample: (() => {
-        const i = html.indexOf('itemprop="name"');
-        const j = html.search(/\$\s*[\d,]+/);
-        const a = i < 0 ? "" : html.slice(Math.max(0, i - 500), i + 1500);
-        const b = j < 0 ? "" : html.slice(Math.max(0, j - 800), j + 500);
-        return (a + " ||| " + b).replace(/[A-Za-z0-9_-]{40,}/g, "TOKEN");
-      })(),
     },
   };
 }
