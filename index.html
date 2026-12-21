@@ -771,53 +771,46 @@ function scoreOffer(item, title){
   });
   return score;
 }
-async function fetchPchomePrices(q){
+async function fetchFeebeePrices(queries){
+  if (!CFG.SUPABASE_URL || !CFG.SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("no backend");
+  }
   const res = await fetchWithTimeout(
-    "https://ecshweb.pchome.com.tw/search/v3.3/all/results?q=" +
-    encodeURIComponent(q) + "&page=1&sort=prc/ac", 9000);
-  if (!res.ok) throw new Error("pchome");
+    CFG.SUPABASE_URL + "/functions/v1/product-price", 20000, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": CFG.SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": "Bearer " + CFG.SUPABASE_PUBLISHABLE_KEY
+      },
+      body: JSON.stringify({ queries })
+    });
+  if (!res.ok) throw new Error("price proxy " + res.status);
   const data = await res.json();
-  return ((data && data.prods) || []).map(x => ({
-    source: "PChome 24h", title: x.name || "",
-    price: Number(x.price) || 0,
-    url: "https://24h.pchome.com.tw/prod/" + (x.Id || "")
-  })).filter(x => x.price > 0 && x.title);
-}
-async function fetchRutenPrices(q){
-  const res = await fetchWithTimeout(
-    "https://rtapi.ruten.com.tw/api/search/v3/index.php/core/prod?q=" +
-    encodeURIComponent(q) +
-    "&type=direct&sort=prc/ac&offset=1&limit=30", 9000);
-  if (!res.ok) throw new Error("ruten");
-  const data = await res.json();
-  const rows = (data && (data.Rows || data.rows)) || [];
-  return rows.map(x => ({
-    source: "露天拍賣", title: x.Name || x.name || "",
-    price: Number(x.Price || x.price) || 0,
-    url: "https://www.ruten.com.tw/item/show?" + (x.Id || x.id || "")
-  })).filter(x => x.price > 0 && x.title);
+  return ((data && data.offers) || [])
+    .map(o => ({ source: o.source || "飛比比價", title: o.title || "",
+                 price: Number(o.price) || 0, url: o.url || "" }))
+    .filter(o => o.price > 0 && o.title);
 }
 async function autoPriceCheck(item){
   const queries = priceQueries(item);
-  const jobs = [];
-  queries.forEach(q => {
-    jobs.push(fetchPchomePrices(q).catch(() => null));
-    jobs.push(fetchRutenPrices(q).catch(() => null));
-  });
-  const settled = await Promise.all(jobs);
-  const failed = settled.filter(x => x === null).length;
+  let rows = null;
+  try { rows = await fetchFeebeePrices(queries); } catch(e) { rows = null; }
+  const diag = { "飛比比價": { ok: rows ? 1 : 0,
+                                raw: rows ? rows.length : 0 } };
   const seen = new Set();
   const offers = [];
-  settled.filter(Boolean).flat().forEach(o => {
-    if (seen.has(o.url)) return;
-    seen.add(o.url);
+  (rows || []).forEach(o => {
+    const key = o.title + "|" + o.price;
+    if (seen.has(key)) return;
+    seen.add(key);
     const score = scoreOffer(item, o.title);
     if (score < 3) return;
     const count = packCount(o.title);
     offers.push({ ...o, score, count, unit: o.price / count });
   });
   offers.sort((a, b) => a.unit - b.unit || b.score - a.score);
-  return { offers: offers.slice(0, 6), failed, total: jobs.length };
+  return { offers: offers.slice(0, 6), failed: rows ? 0 : 1, total: 1, diag };
 }
 let currentOffers = [];
 function offerHtml(o, idx, isLowest){
@@ -836,16 +829,18 @@ function offerHtml(o, idx, isLowest){
 }
 async function runAutoPrice(item){
   const box = $("autoPriceResults");
-  box.innerHTML = '<p class="notice">自動查價中…（PChome 24h、露天拍賣）</p>';
+  box.innerHTML = '<p class="notice">自動查價中…（飛比比價彙整各商店）</p>';
   currentOffers = [];
   try {
-    const { offers, failed, total } = await autoPriceCheck(item);
+    const { offers, failed, total, diag } = await autoPriceCheck(item);
     if (priceItemId !== item.id) return;
     currentOffers = offers;
     if (!offers.length) {
-      box.innerHTML = '<p class="notice">自動查價沒有找到符合的價格' +
-        (failed ? "（部分通路連不上）" : "") +
-        "，可用下方連結手動查，再記錄價格。</p>";
+      const diagText = Object.entries(diag || {}).map(([src, d]) =>
+        src + (d.ok ? "回傳 " + d.raw + " 筆但不符合" : "連不上"))
+        .join("、");
+      box.innerHTML = '<p class="notice">自動查價沒有找到符合的價格（' +
+        esc(diagText) + "），可用下方連結手動查，再記錄價格。</p>";
       return;
     }
     box.innerHTML = offers.map((o, i) => offerHtml(o, i, i === 0)).join("") +
@@ -981,11 +976,12 @@ $("btnClosePrice").addEventListener("click", () => $("priceDialog").close());
 
 /* ===== 條碼查商品（Open Food Facts） ===== */
 const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
-async function fetchWithTimeout(url, ms){
+async function fetchWithTimeout(url, ms, options){
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms || 7000);
-  try { return await fetch(url, { signal: ctrl.signal }); }
-  finally { clearTimeout(timer); }
+  try {
+    return await fetch(url, { ...(options || {}), signal: ctrl.signal });
+  } finally { clearTimeout(timer); }
 }
 // 英文名自動翻繁中（MyMemory 免費 API，支援 CORS）；失敗/額度用完回傳 null
 async function translateToZh(text){
