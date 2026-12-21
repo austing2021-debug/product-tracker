@@ -758,6 +758,12 @@ $("btnClosePrice").addEventListener("click", () => $("priceDialog").close());
 
 /* ===== 條碼查商品（Open Food Facts） ===== */
 const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
+async function fetchWithTimeout(url, ms){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms || 7000);
+  try { return await fetch(url, { signal: ctrl.signal }); }
+  finally { clearTimeout(timer); }
+}
 // 英文名自動翻繁中（MyMemory 免費 API，支援 CORS）；失敗/額度用完回傳 null
 async function translateToZh(text){
   text = String(text || "").trim();
@@ -768,7 +774,7 @@ async function translateToZh(text){
     : /[A-Za-z]/.test(text) ? "en" : null;
   if (!lang) return null;
   try {
-    const res = await fetch("https://api.mymemory.translated.net/get?q=" +
+    const res = await fetchWithTimeout("https://api.mymemory.translated.net/get?q=" +
       encodeURIComponent(text) + "&langpair=" + lang + "|zh-TW");
     if (!res.ok) return null;
     const data = await res.json();
@@ -799,7 +805,7 @@ const OFF_FIELDS = "product_name,product_name_zh,product_name_zh-TW," +
   "categories_tags,labels_tags,ingredients_text_en,ingredients_text";
 async function fetchOffProduct(host, barcode){
   try {
-    const res = await fetch("https://" + host + "/api/v2/product/" +
+    const res = await fetchWithTimeout("https://" + host + "/api/v2/product/" +
       encodeURIComponent(barcode) + ".json?lc=zh&fields=" + OFF_FIELDS);
     if (!res.ok) return null;
     const data = await res.json();
@@ -812,7 +818,7 @@ async function searchOffImage(queries, brand){
   for (const q of queries) {
     if (!q.trim()) continue;
     try {
-      const res = await fetch("https://world.openfoodfacts.org/api/v2/search" +
+      const res = await fetchWithTimeout("https://world.openfoodfacts.org/api/v2/search" +
         "?search_terms=" + encodeURIComponent(q) +
         "&fields=product_name,product_name_zh,product_name_en,brands," +
         "image_front_url,image_url,code&page_size=10&lc=zh");
@@ -837,7 +843,7 @@ async function searchOffImage(queries, brand){
 // 再找不到時用 Openverse 圖片搜尋（只採用標題含品牌或品名關鍵字的結果）
 async function searchOpenverseImage(query, keywords){
   try {
-    const res = await fetch("https://api.openverse.org/v1/images/?q=" +
+    const res = await fetchWithTimeout("https://api.openverse.org/v1/images/?q=" +
       encodeURIComponent(query) + "&page_size=10");
     if (!res.ok) return "";
     const data = await res.json();
@@ -854,7 +860,7 @@ async function searchWikimediaImage(queries){
   for (const q of queries) {
     if (!q.trim()) continue;
     try {
-      const res = await fetch("https://commons.wikimedia.org/w/api.php" +
+      const res = await fetchWithTimeout("https://commons.wikimedia.org/w/api.php" +
         "?action=query&generator=search&gsrnamespace=6&gsrlimit=5" +
         "&gsrsearch=" + encodeURIComponent(q) +
         "&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json&origin=*");
@@ -869,7 +875,7 @@ async function searchWikimediaImage(queries){
       }
     } catch(e) { /* 繼續 */ }
     try {
-      const res = await fetch("https://zh.wikipedia.org/w/api.php" +
+      const res = await fetchWithTimeout("https://zh.wikipedia.org/w/api.php" +
         "?action=query&generator=search&gsrlimit=5" +
         "&gsrsearch=" + encodeURIComponent(q) +
         "&prop=pageimages&piprop=thumbnail&pithumbsize=600" +
@@ -945,12 +951,15 @@ async function fetchProductByBarcode(barcode){
     .split(",")[0].trim());
   let brand = BRAND_ZH[rawBrand.toLowerCase()] || rawBrand;
   let translated = false;
+  const knownEarly = KNOWN_PRODUCTS[barcode];
   const origin0 = pick(x => x.origins_zh || countryZh(x.origins) ||
     x.manufacturing_places_zh || countryZh(x.manufacturing_places) ||
     x.countries_zh || countryZh(x.countries));
   const spec0 = pick(x => x.quantity);
   const built = descriptorName(brand, origin0, spec0, hits);
-  if (!hasChinese(name) && built &&
+  if (knownEarly && knownEarly.name) {
+    name = knownEarly.name;
+  } else if (!hasChinese(name) && built &&
       (!enName || !/[A-Za-z]/.test(name))) {
     name = built;
   } else if (!hasChinese(name)) {
@@ -969,19 +978,18 @@ async function fetchProductByBarcode(barcode){
   }
   let image = normalizeImageUrl(pick(x => x.image_front_url || x.image_url ||
                                           x.image_front_small_url));
+  if (!image && knownEarly && knownEarly.image) image = knownEarly.image;
   if (!image) {
-    image = await searchOffImage(
-      [rawBrand + " " + (enName || origName), brand + " " + name, name],
-      rawBrand);
-  }
-  if (!image) {
-    image = await searchWikimediaImage(
-      [brand + " " + name, rawBrand + " " + (enName || name), name]);
-  }
-  if (!image) {
-    image = await searchOpenverseImage(
-      (rawBrand + " " + (enName || name)).trim(),
-      [rawBrand, enName, name]);
+    const foundImages = await Promise.all([
+      searchOffImage(
+        [rawBrand + " " + (enName || origName), brand + " " + name],
+        rawBrand),
+      searchWikimediaImage([brand + " " + name]),
+      searchOpenverseImage(
+        (rawBrand + " " + (enName || name)).trim(),
+        [rawBrand, enName, name])
+    ]);
+    image = foundImages.find(Boolean) || "";
   }
   const known = KNOWN_PRODUCTS[barcode];
   let productUrl = "https://" + first.host + "/product/" +
