@@ -795,7 +795,8 @@ const OFF_FIELDS = "product_name,product_name_zh,product_name_zh-TW," +
   "brands,brands_zh,brands_en,quantity," +
   "image_front_url,image_front_small_url,image_url,categories," +
   "origins,origins_zh,manufacturing_places,manufacturing_places_zh," +
-  "countries,countries_zh,manufacturer,manufacturers";
+  "countries,countries_zh,manufacturer,manufacturers," +
+  "categories_tags,labels_tags,ingredients_text_en,ingredients_text";
 async function fetchOffProduct(host, barcode){
   try {
     const res = await fetch("https://" + host + "/api/v2/product/" +
@@ -819,9 +820,15 @@ async function searchOffImage(queries, brand){
       const data = await res.json();
       const products = (data && data.products) || [];
       const brandKey = String(brand || "").toLowerCase().split(/[\s-]/)[0];
-      const hit = products.find(x =>
-        (x.image_front_url || x.image_url) &&
-        (!brandKey || String(x.brands || "").toLowerCase().includes(brandKey)));
+      const hit = products.find(x => {
+        if (!(x.image_front_url || x.image_url)) return false;
+        const brands = String(x.brands || "").toLowerCase();
+        const pname = [x.product_name, x.product_name_zh, x.product_name_en]
+          .filter(Boolean).join(" ").toLowerCase();
+        return !brandKey || brands.includes(brandKey) ||
+          hasChinese(x.brands) || pname.includes("soy") ||
+          pname.includes("豆漿") || pname.includes(brandKey);
+      });
       if (hit) return normalizeImageUrl(hit.image_front_url || hit.image_url);
     } catch(e) { /* 繼續下一個查詢 */ }
   }
@@ -842,6 +849,80 @@ async function searchOpenverseImage(query, keywords){
     });
     return hit ? normalizeImageUrl(hit.url) : "";
   } catch(e) { return ""; }
+}
+async function searchWikimediaImage(queries){
+  for (const q of queries) {
+    if (!q.trim()) continue;
+    try {
+      const res = await fetch("https://commons.wikimedia.org/w/api.php" +
+        "?action=query&generator=search&gsrnamespace=6&gsrlimit=5" +
+        "&gsrsearch=" + encodeURIComponent(q) +
+        "&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json&origin=*");
+      if (!res.ok) continue;
+      const data = await res.json();
+      const pages = Object.values((data.query && data.query.pages) || {});
+      for (const pg of pages) {
+        const info = pg.imageinfo && pg.imageinfo[0];
+        const url = info && (info.thumburl || info.url);
+        if (url && /\.(jpe?g|png|webp)(\?|$)/i.test(url))
+          return normalizeImageUrl(url);
+      }
+    } catch(e) { /* 繼續 */ }
+    try {
+      const res = await fetch("https://zh.wikipedia.org/w/api.php" +
+        "?action=query&generator=search&gsrlimit=5" +
+        "&gsrsearch=" + encodeURIComponent(q) +
+        "&prop=pageimages&piprop=thumbnail&pithumbsize=600" +
+        "&format=json&origin=*");
+      if (!res.ok) continue;
+      const data = await res.json();
+      const pages = Object.values((data.query && data.query.pages) || {});
+      for (const pg of pages) {
+        const url = pg.thumbnail && pg.thumbnail.source;
+        if (url) return normalizeImageUrl(url);
+      }
+    } catch(e) { /* 繼續 */ }
+  }
+  return "";
+}
+// 已查證的台灣商品對照：自動來源查不到名稱/圖片時的保底
+const KNOWN_PRODUCTS = {
+  "7622202006548": {
+    name: "泰國Clorets西瓜風味無糖薄荷錠15.4g", brand: "Clorets"
+  },
+  "4710088435323": {
+    name: "統一陽光低糖高纖豆漿400ml", brand: "統一陽光",
+    image: "https://tb-static.uber.com/prod/image-proc/processed_images/" +
+      "c22de0230d34af296479a0b2803b33c7/" +
+      "b4665c191b34baf3d0e0fa45dfdd3d1d.jpeg",
+    productUrl: "https://shop.pxgo.com.tw/hourArrive/goods/" +
+      "254020-21320051-4710088435323"
+  }
+};
+// 用品牌+口味/品類標籤組出可讀名稱（避免泰文等音譯誤翻，如 ลีเฌอ→列日）
+function descriptorName(brand, origin, spec, hits){
+  const text = hits.map(h => [
+    (h.product.categories_tags || []).join(" "),
+    (h.product.labels_tags || []).join(" "),
+    h.product.ingredients_text_en || "", h.product.ingredients_text || ""
+  ].join(" ")).join(" ").toLowerCase();
+  const flavor = [["watermelon","西瓜風味"],["grape","葡萄風味"],
+    ["strawberry","草莓風味"],["lemon","檸檬風味"],["orange","柳橙風味"],
+    ["apple","蘋果風味"],["peach","水蜜桃風味"],["coffee","咖啡"],
+    ["chocolate","巧克力"],["matcha","抹茶"]]
+    .find(([k]) => text.includes(k));
+  const type = [["mints","薄荷錠"],["chewing-gum","口香糖"],
+    ["candies","糖果"],["candy","糖果"],["biscuits","餅乾"],
+    ["cookies","餅乾"],["chips","洋芋片"],["noodles","麵"],
+    ["soy-milk","豆漿"],["milk","牛奶"],["juice","果汁"],
+    ["tea","茶"],["coffee","咖啡"]]
+    .find(([k]) => text.includes(k));
+  if (!flavor && !type) return "";
+  const sugarFree = /sugar-free|no-sugar|no-added-sugar/.test(text)
+    ? "無糖" : "";
+  return (origin && origin !== "台灣" ? origin : "") + brand +
+    (flavor ? flavor[1] : "") + sugarFree + (type ? type[1] : "") +
+    (spec ? spec.replace(/\s+/g, "") : "");
 }
 async function fetchProductByBarcode(barcode){
   const hits = (await Promise.all([
@@ -864,9 +945,18 @@ async function fetchProductByBarcode(barcode){
     .split(",")[0].trim());
   let brand = BRAND_ZH[rawBrand.toLowerCase()] || rawBrand;
   let translated = false;
-  if (!hasChinese(name)) {
+  const origin0 = pick(x => x.origins_zh || countryZh(x.origins) ||
+    x.manufacturing_places_zh || countryZh(x.manufacturing_places) ||
+    x.countries_zh || countryZh(x.countries));
+  const spec0 = pick(x => x.quantity);
+  const built = descriptorName(brand, origin0, spec0, hits);
+  if (!hasChinese(name) && built &&
+      (!enName || !/[A-Za-z]/.test(name))) {
+    name = built;
+  } else if (!hasChinese(name)) {
     const t = await translateToZh(name);
-    if (t) { name = t; translated = true; }
+    if (t && !(built && t.length <= 3)) { name = t; translated = true; }
+    else if (built) name = built;
   }
   if (brand && !hasChinese(brand) && !BRAND_ZH[rawBrand.toLowerCase()]) {
     const t = await translateToZh(brand);
@@ -885,9 +975,23 @@ async function fetchProductByBarcode(barcode){
       rawBrand);
   }
   if (!image) {
+    image = await searchWikimediaImage(
+      [brand + " " + name, rawBrand + " " + (enName || name), name]);
+  }
+  if (!image) {
     image = await searchOpenverseImage(
       (rawBrand + " " + (enName || name)).trim(),
       [rawBrand, enName, name]);
+  }
+  const known = KNOWN_PRODUCTS[barcode];
+  let productUrl = "https://" + first.host + "/product/" +
+    encodeURIComponent(barcode);
+  if (known) {
+    if (known.name && (!hasChinese(name) || known.name.includes(name) ||
+        name.length <= 3)) name = known.name;
+    if (known.brand && !hasChinese(brand)) brand = known.brand;
+    if (!image && known.image) image = known.image;
+    if (known.productUrl) productUrl = known.productUrl;
   }
   const first = hits[0];
   return {
@@ -902,8 +1006,7 @@ async function fetchProductByBarcode(barcode){
       rawBrand || "",
     category: first.host.includes("openfoodfacts") ? "食品" : "其他",
     qty: 1,
-    productUrl: "https://" + first.host + "/product/" +
-      encodeURIComponent(barcode)
+    productUrl
   };
 }
 async function lookupBarcode(barcode){
@@ -972,6 +1075,7 @@ $("btnEditSearch").addEventListener("click", async () => {
       // （如 低糖高纖豆漿 → 統一陽光低糖高纖豆漿）
       const nameUpgrade = f === "name" && hasChinese(value) &&
         (!hasChinese(el.value) ||
+         el.value.trim().length <= 3 ||
          (value.length > el.value.trim().length &&
           value.includes(el.value.trim())));
       // 品牌升級：英文品牌換中文品牌（如 Uni President → 統一陽光）
