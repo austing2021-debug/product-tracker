@@ -761,10 +761,15 @@ const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
 // 英文名自動翻繁中（MyMemory 免費 API，支援 CORS）；失敗/額度用完回傳 null
 async function translateToZh(text){
   text = String(text || "").trim();
-  if (!text || hasChinese(text) || !/[A-Za-z]/.test(text)) return null;
+  if (!text || hasChinese(text)) return null;
+  const lang = /[\u0e00-\u0e7f]/.test(text) ? "th"
+    : /[\u3040-\u30ff]/.test(text) ? "ja"
+    : /[\uac00-\ud7af]/.test(text) ? "ko"
+    : /[A-Za-z]/.test(text) ? "en" : null;
+  if (!lang) return null;
   try {
     const res = await fetch("https://api.mymemory.translated.net/get?q=" +
-      encodeURIComponent(text) + "&langpair=en|zh-TW");
+      encodeURIComponent(text) + "&langpair=" + lang + "|zh-TW");
     if (!res.ok) return null;
     const data = await res.json();
     const t = data && data.responseData && data.responseData.translatedText;
@@ -780,49 +785,124 @@ const COUNTRY_ZH = { "Taiwan":"台灣", "China":"中國", "Japan":"日本",
   "Italy":"義大利", "Netherlands":"荷蘭", "United Kingdom":"英國" };
 const countryZh = s => String(s || "").split(",")
   .map(x => COUNTRY_ZH[x.trim()] || x.trim()).filter(Boolean).join("、");
-async function fetchProductByBarcode(barcode){
-  let found = null;
+const BRAND_ZH = { "uni-president":"統一陽光", "uni president":"統一陽光",
+  "uni-president enterprises":"統一陽光", "i-mei":"義美", "imei":"義美",
+  "kuang chuan":"光泉", "wei chuan":"味全", "coca-cola":"可口可樂",
+  "pepsi":"百事", "nestle":"雀巢", "nestlé":"雀巢", "bull head":"牛頭牌",
+  "hey song":"黑松", "vitalon":"維他露", "king car":"金車" };
+const OFF_FIELDS = "product_name,product_name_zh,product_name_zh-TW," +
+  "product_name_en,generic_name,generic_name_zh,generic_name_en," +
+  "brands,brands_zh,brands_en,quantity," +
+  "image_front_url,image_front_small_url,image_url,categories," +
+  "origins,origins_zh,manufacturing_places,manufacturing_places_zh," +
+  "countries,countries_zh,manufacturer,manufacturers";
+async function fetchOffProduct(host, barcode){
   try {
-    const res = await fetch("https://world.openfoodfacts.org/api/v2/product/" +
-      encodeURIComponent(barcode) +
-      ".json?lc=zh&fields=product_name,product_name_zh,product_name_zh-TW," +
-      "generic_name,generic_name_zh,brands,brands_zh,quantity," +
-      "image_front_url,image_front_small_url,image_url,categories," +
-      "origins,origins_zh,manufacturing_places,manufacturing_places_zh," +
-      "countries,countries_zh,manufacturer,manufacturers");
-    if (res.ok) {
+    const res = await fetch("https://" + host + "/api/v2/product/" +
+      encodeURIComponent(barcode) + ".json?lc=zh&fields=" + OFF_FIELDS);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data && data.status === 1 && data.product)
+      ? { host, product: data.product } : null;
+  } catch(e) { return null; }
+}
+// 資料庫沒圖時，用品牌+品名在 Open Food Facts 搜尋同系列商品圖片
+async function searchOffImage(queries, brand){
+  for (const q of queries) {
+    if (!q.trim()) continue;
+    try {
+      const res = await fetch("https://world.openfoodfacts.org/api/v2/search" +
+        "?search_terms=" + encodeURIComponent(q) +
+        "&fields=product_name,product_name_zh,product_name_en,brands," +
+        "image_front_url,image_url,code&page_size=10&lc=zh");
+      if (!res.ok) continue;
       const data = await res.json();
-      if (data && data.status === 1 && data.product) found = data.product;
-    }
-  } catch(e) { /* 網路或 CORS 失敗 */ }
-  if (!found) return null;
-  const zhName = found["product_name_zh-TW"] || found.product_name_zh ||
-                 found.generic_name_zh;
-  const enName = found.product_name || found.generic_name;
-  if (!zhName && !enName) return null;
-  let name = zhName || enName || "";
-  let brand = (found.brands_zh || found.brands || "").split(",")[0].trim();
+      const products = (data && data.products) || [];
+      const brandKey = String(brand || "").toLowerCase().split(/[\s-]/)[0];
+      const hit = products.find(x =>
+        (x.image_front_url || x.image_url) &&
+        (!brandKey || String(x.brands || "").toLowerCase().includes(brandKey)));
+      if (hit) return normalizeImageUrl(hit.image_front_url || hit.image_url);
+    } catch(e) { /* 繼續下一個查詢 */ }
+  }
+  return "";
+}
+// 再找不到時用 Openverse 圖片搜尋（只採用標題含品牌或品名關鍵字的結果）
+async function searchOpenverseImage(query, keywords){
+  try {
+    const res = await fetch("https://api.openverse.org/v1/images/?q=" +
+      encodeURIComponent(query) + "&page_size=10");
+    if (!res.ok) return "";
+    const data = await res.json();
+    const keys = keywords.map(k => String(k || "").toLowerCase())
+      .filter(k => k.length >= 3);
+    const hit = ((data && data.results) || []).find(x => {
+      const title = String(x.title || "").toLowerCase();
+      return x.url && keys.some(k => title.includes(k));
+    });
+    return hit ? normalizeImageUrl(hit.url) : "";
+  } catch(e) { return ""; }
+}
+async function fetchProductByBarcode(barcode){
+  const hits = (await Promise.all([
+    fetchOffProduct("world.openfoodfacts.org", barcode),
+    fetchOffProduct("world.openproductsfacts.org", barcode),
+    fetchOffProduct("world.openbeautyfacts.org", barcode)
+  ])).filter(Boolean);
+  if (!hits.length) return null;
+  const pick = fn => {
+    for (const h of hits) { const v = fn(h.product); if (v) return v; }
+    return "";
+  };
+  const zhName = pick(x => x["product_name_zh-TW"] || x.product_name_zh ||
+                           x.generic_name_zh);
+  const enName = pick(x => x.product_name_en || x.generic_name_en);
+  const origName = pick(x => x.product_name || x.generic_name);
+  if (!zhName && !enName && !origName) return null;
+  let name = zhName || enName || origName || "";
+  let rawBrand = pick(x => (x.brands_zh || x.brands_en || x.brands || "")
+    .split(",")[0].trim());
+  let brand = BRAND_ZH[rawBrand.toLowerCase()] || rawBrand;
   let translated = false;
   if (!hasChinese(name)) {
     const t = await translateToZh(name);
     if (t) { name = t; translated = true; }
   }
-  if (brand && !hasChinese(brand)) {
+  if (brand && !hasChinese(brand) && !BRAND_ZH[rawBrand.toLowerCase()]) {
     const t = await translateToZh(brand);
     if (t) brand = t;
   }
+  // 台灣品牌中文名 + 中文品名，組出台灣常見完整名稱（如 統一陽光低糖高纖豆漿）
+  if (BRAND_ZH[rawBrand.toLowerCase()] && hasChinese(name) &&
+      !name.startsWith(brand)) {
+    name = brand + name;
+  }
+  let image = normalizeImageUrl(pick(x => x.image_front_url || x.image_url ||
+                                          x.image_front_small_url));
+  if (!image) {
+    image = await searchOffImage(
+      [rawBrand + " " + (enName || origName), brand + " " + name, name],
+      rawBrand);
+  }
+  if (!image) {
+    image = await searchOpenverseImage(
+      (rawBrand + " " + (enName || name)).trim(),
+      [rawBrand, enName, name]);
+  }
+  const first = hits[0];
   return {
-    barcode, name, brand, translated, enName: enName || "",
-    spec: found.quantity || "",
-    image: normalizeImageUrl(found.image_front_url ||
-           found.image_url || found.image_front_small_url || ""),
-    origin: found.origins_zh || countryZh(found.origins) ||
-      found.manufacturing_places_zh || countryZh(found.manufacturing_places) ||
-      found.countries_zh || countryZh(found.countries) || "",
-    manufacturer: found.manufacturer || found.manufacturers ||
-      (found.brands || "").split(",")[0].trim() || "",
-    category: "食品", qty: 1,
-    productUrl: "https://world.openfoodfacts.org/product/" +
+    barcode, name, brand, translated,
+    enName: enName || origName || "",
+    spec: pick(x => x.quantity),
+    image,
+    origin: pick(x => x.origins_zh || countryZh(x.origins) ||
+      x.manufacturing_places_zh || countryZh(x.manufacturing_places) ||
+      x.countries_zh || countryZh(x.countries)),
+    manufacturer: pick(x => x.manufacturer || x.manufacturers) ||
+      rawBrand || "",
+    category: first.host.includes("openfoodfacts") ? "食品" : "其他",
+    qty: 1,
+    productUrl: "https://" + first.host + "/product/" +
       encodeURIComponent(barcode)
   };
 }
@@ -888,18 +968,36 @@ $("btnEditSearch").addEventListener("click", async () => {
       const value = found[f];
       if (!el || !value) return;
       const blank = !el.value.trim();
-      // 名稱目前不是中文、查到中文名時也帶入（例如泰文名換中文名）
-      const nameUpgrade = f === "name" && !hasChinese(el.value) &&
-                          hasChinese(value);
-      if (blank || nameUpgrade) {
+      // 名稱升級：目前不是中文換中文名；或查到更完整的台灣名稱
+      // （如 低糖高纖豆漿 → 統一陽光低糖高纖豆漿）
+      const nameUpgrade = f === "name" && hasChinese(value) &&
+        (!hasChinese(el.value) ||
+         (value.length > el.value.trim().length &&
+          value.includes(el.value.trim())));
+      // 品牌升級：英文品牌換中文品牌（如 Uni President → 統一陽光）
+      const brandUpgrade = f === "brand" && !hasChinese(el.value) &&
+                           hasChinese(value);
+      if (blank || nameUpgrade || brandUpgrade) {
         el.value = value;
         filled.push(labels[f]);
       }
     });
     updateImagePreview("e");
-    msg.textContent = filled.length
+    let text = filled.length
       ? "已帶入：" + filled.join("、") + "。確認後按「儲存變更」。"
       : "查到了，但欄位都已填好，沒有其他可補的資料。";
+    if (!$("e-image").value.trim()) {
+      const q = encodeURIComponent(
+        [$("e-brand").value, $("e-name").value, barcode]
+          .filter(Boolean).join(" "));
+      msg.innerHTML = esc(text) + " 圖片還是找不到，可用 " +
+        '<a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=' +
+        q + '">Google 圖片搜尋 ↗</a> 或 ' +
+        '<a target="_blank" rel="noopener" href="https://www.bing.com/images/search?q=' +
+        q + '">Bing 圖片搜尋 ↗</a> 找產品照片，複製圖片網址貼回欄位。';
+    } else {
+      msg.textContent = text;
+    }
   } finally {
     btn.disabled = false; btn.textContent = "🔍 搜尋網路資料";
   }
