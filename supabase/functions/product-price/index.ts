@@ -154,6 +154,13 @@ async function searchFeebee(query: string) {
       nameMarks: (html.match(/itemprop=["']name["']/g) || []).length,
       lowPriceMarks: (html.match(/itemprop=["']lowPrice["']/g) || []).length,
       parsed: offers.length,
+      sample: (() => {
+        const i = html.indexOf('itemprop="name"');
+        const j = html.search(/\$\s*[\d,]+/);
+        const a = i < 0 ? "" : html.slice(Math.max(0, i - 500), i + 1500);
+        const b = j < 0 ? "" : html.slice(Math.max(0, j - 800), j + 500);
+        return (a + " ||| " + b).replace(/[A-Za-z0-9_-]{40,}/g, "TOKEN");
+      })(),
     },
   };
 }
