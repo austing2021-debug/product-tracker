@@ -151,6 +151,9 @@ async function searchFeebee(query: string) {
       rdLinks: (html.match(/\/rd\//g) || []).length,
       ldJson: (html.match(/ld\+json/g) || []).length,
       dollarPrices: (html.match(/\$\s*[\d,]+/g) || []).length,
+      nameMarks: (html.match(/itemprop=["']name["']/g) || []).length,
+      lowPriceMarks: (html.match(/itemprop=["']lowPrice["']/g) || []).length,
+      parsed: offers.length,
     },
   };
 }

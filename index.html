@@ -844,7 +844,9 @@ async function runAutoPrice(item){
         .map(d => d.debug ? "狀態" + d.debug.status + "、頁面" +
           d.debug.htmlLength + "字、標題「" + d.debug.pageTitle +
           "」、商品連結" + d.debug.rdLinks + "、價格" +
-          d.debug.dollarPrices : (d.error || ""))
+          d.debug.dollarPrices + "、名稱標記" + d.debug.nameMarks +
+          "、最低價標記" + d.debug.lowPriceMarks + "、解析" +
+          d.debug.parsed : (d.error || ""))
         .filter(Boolean).join("；");
       if (dbg) diagText += "；" + dbg;
       box.innerHTML = '<p class="notice">自動查價沒有找到符合的價格（' +
