@@ -836,7 +836,7 @@ function statusTags(i){
 }
 function renderTable(list){
   $("itemList").innerHTML = '<div class="card" style="grid-column:1/-1;overflow-x:auto">' +
-    '<table style="min-width:660px"><tr><th>商品</th>'<th>分類／位置</th><th>數量</th>" +
+    '<table style="min-width:660px"><tr><th>商品</th><th>分類／位置</th><th>數量</th>' +
     "<th>最近到期</th><th>狀態</th><th>操作</th></tr>" +
     list.map(i => "<tr><td>" + esc(i.name) + "</td><td>" +
       esc([i.category, i.location].filter(Boolean).join("・") || "—") +
