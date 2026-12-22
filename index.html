@@ -1428,7 +1428,7 @@ async function searchByName(prefix){
     if (!candName || !x.code || seen.has(x.code)) return;
     const rawBrand = String(x.brands_zh || x.brands || "").split(",")[0].trim();
     const score = relevance(candName + rawBrand);
-    if (score < 2) return;
+    if (score < 3) return;
     seen.add(x.code);
     list.push({ score,
       code: x.code, name: candName,
