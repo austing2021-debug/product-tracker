@@ -122,6 +122,12 @@ a.product-img:active{transform:translateY(-1px);
 .notice{font-size:13px;line-height:1.6}
 a.linkbtn{display:inline-block;padding:9px 12px;border-radius:10px;background:#eaf2f9;
   color:var(--blue-d);text-decoration:none;font-size:14px;margin:0 6px 8px 0}
+.candidate{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+  padding:8px 10px;border:1px solid var(--line);border-radius:12px;
+  margin-bottom:8px;background:#fff;min-height:56px}
+.candidate img{width:48px;height:48px;object-fit:contain;border-radius:8px;
+  background:#f7f7f5;flex:none}
+.candidate .cand-main{flex:1;min-width:0}
 .offer{display:flex;gap:10px;align-items:center;padding:10px 12px;
   border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
 .offer.lowest{border-color:var(--yellow);background:#fff8e1}
@@ -235,6 +241,13 @@ h2{font-size:17px;margin:4px 0 8px}
         <div><label>商品名稱 *</label><input id="f-name" required placeholder="商品名稱"></div>
         <div><label>條碼</label><input id="f-barcode" inputmode="numeric"></div>
       </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn-small" id="f-btnNameSearch">🔍 用名稱搜尋同款</button>
+        <button type="button" class="btn-small" id="f-btnOcr">📷 拍照辨識文字</button>
+        <input type="file" id="f-ocrFile" accept="image/*" hidden>
+      </div>
+      <p class="notice" id="f-searchMsg"></p>
+      <div id="f-nameResults"></div>
       <div class="grid2">
         <div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
         <div><label>品牌</label><input id="f-brand"></div>
@@ -360,6 +373,13 @@ h2{font-size:17px;margin:4px 0 8px}
         <div><label>商品名稱 *</label><input id="e-name" required placeholder="商品名稱"></div>
         <div><label>條碼</label><input id="e-barcode" inputmode="numeric"></div>
       </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn-small" id="e-btnNameSearch">🔍 用名稱搜尋同款</button>
+        <button type="button" class="btn-small" id="e-btnOcr">📷 拍照辨識文字</button>
+        <input type="file" id="e-ocrFile" accept="image/*" hidden>
+      </div>
+      <p class="notice" id="e-searchMsg"></p>
+      <div id="e-nameResults"></div>
       <div class="grid2">
         <div><label>品項分類</label><input id="e-category" list="categoryList" placeholder="食品"></div>
         <div><label>品牌</label><input id="e-brand"></div>
@@ -1349,6 +1369,173 @@ $("priceHistory").addEventListener("click", e => {
 });
 $("btnClosePrice").addEventListener("click", () => $("priceDialog").close());
 
+/* ===== 名稱搜尋同款＋拍照文字辨識 ===== */
+let nameCandidates = { f: [], e: [] };
+async function searchByName(prefix){
+  const name = $(prefix + "-name").value.trim();
+  const brand = $(prefix + "-brand").value.trim();
+  const spec = $(prefix + "-spec").value.trim();
+  const msg = $(prefix + "-searchMsg");
+  const box = $(prefix + "-nameResults");
+  if (!name) { msg.textContent = "請先填商品名稱，再搜尋同款。"; return; }
+  const query = [brand, name, spec].filter(Boolean).join(" ");
+  msg.textContent = "用名稱搜尋公開商品庫中…";
+  box.innerHTML = "";
+  const hosts = ["world.openfoodfacts.org", "world.openproductsfacts.org",
+                 "world.openbeautyfacts.org"];
+  const fields = "code,product_name,product_name_zh,product_name_zh-TW," +
+    "product_name_en,brands,brands_zh,quantity,image_front_small_url," +
+    "image_front_url,origins,manufacturing_places,countries,manufacturer";
+  const results = await Promise.all(hosts.map(async host => {
+    try {
+      const res = await fetchWithTimeout("https://" + host +
+        "/api/v2/search?search_terms=" + encodeURIComponent(query) +
+        "&fields=" + fields + "&page_size=8&lc=zh", 9000);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.products || []).map(x => ({ host, ...x }));
+    } catch(e) { return []; }
+  }));
+  const seen = new Set();
+  const list = [];
+  results.flat().forEach(x => {
+    const candName = x["product_name_zh-TW"] || x.product_name_zh ||
+      x.product_name_en || x.product_name || "";
+    if (!candName || !x.code || seen.has(x.code)) return;
+    seen.add(x.code);
+    const rawBrand = String(x.brands_zh || x.brands || "").split(",")[0].trim();
+    list.push({
+      code: x.code, name: candName,
+      brand: BRAND_ZH[rawBrand.toLowerCase()] || rawBrand,
+      spec: x.quantity || "",
+      image: normalizeImageUrl(x.image_front_url || x.image_front_small_url),
+      origin: countryZh(x.origins || x.manufacturing_places || x.countries),
+      manufacturer: x.manufacturer || rawBrand,
+      productUrl: "https://" + x.host + "/product/" + encodeURIComponent(x.code),
+      category: x.host.includes("openfoodfacts") ? "食品" : "其他"
+    });
+  });
+  nameCandidates[prefix] = list.slice(0, 10);
+  if (!nameCandidates[prefix].length) {
+    const q = encodeURIComponent(query);
+    msg.innerHTML = "公開商品庫查不到同款（台灣商品常見）。可用 " +
+      '<a target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
+      q + '">Google 搜名稱 ↗</a>、' +
+      '<a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=' +
+      q + '">Google 圖片 ↗</a> 或 ' +
+      '<a target="_blank" rel="noopener" href="https://feebee.com.tw/s/?q=' +
+      q + '">飛比搜名稱 ↗</a> 手動確認，再填回欄位；查價仍可用名稱自動查。';
+    return;
+  }
+  msg.textContent = "找到 " + nameCandidates[prefix].length +
+    " 個候選，點選正確的同款帶入資料：";
+  box.innerHTML = nameCandidates[prefix].map((c, idx) =>
+    '<button type="button" class="candidate" data-cand="' + idx + '">' +
+    (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+             : '<img alt="">') +
+    '<span class="cand-main"><span>' + esc(c.name) + '</span>' +
+    '<span class="small" style="display:block">' +
+    esc([c.brand, c.spec, "條碼 " + c.code].filter(Boolean).join("・")) +
+    "</span></span></button>").join("");
+}
+function applyCandidate(prefix, cand){
+  const setBlank = (field, value) => {
+    const el = $(prefix + "-" + field);
+    if (el && value && !el.value.trim()) { el.value = value; return true; }
+    return false;
+  };
+  const filled = [];
+  if (setBlank("barcode", cand.code)) filled.push("條碼");
+  const nameEl = $(prefix + "-name");
+  if (hasChinese(cand.name) && (!hasChinese(nameEl.value) ||
+      cand.name.length > nameEl.value.trim().length)) {
+    nameEl.value = cand.name; filled.push("商品名稱");
+  }
+  [["brand","品牌"],["spec","規格"],["origin","產地"],
+   ["manufacturer","製造廠商"],["category","品項分類"],
+   ["image","圖片"],["productUrl","商品網址"]].forEach(([f, label]) => {
+    if (setBlank(f, cand[f])) filled.push(label);
+  });
+  updateImagePreview(prefix);
+  $(prefix + "-searchMsg").textContent = filled.length
+    ? "已帶入：" + filled.join("、") + "。確認後儲存。"
+    : "已選同款，欄位都已填好，沒有其他可補的資料。";
+  $(prefix + "-nameResults").innerHTML = "";
+}
+["f","e"].forEach(prefix => {
+  $(prefix + "-btnNameSearch").addEventListener("click",
+    () => searchByName(prefix));
+  $(prefix + "-nameResults").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-cand]");
+    if (btn) applyCandidate(prefix,
+      nameCandidates[prefix][Number(btn.dataset.cand)]);
+    const chip = e.target.closest("button[data-ocr-line]");
+    if (chip) {
+      $(prefix + "-name").value = chip.dataset.ocrLine;
+      $(prefix + "-searchMsg").textContent =
+        "已填入名稱，可再按「用名稱搜尋同款」找同款資料。";
+    }
+  });
+  $(prefix + "-btnOcr").addEventListener("click",
+    () => $(prefix + "-ocrFile").click());
+  $(prefix + "-ocrFile").addEventListener("change", e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) runOcr(prefix, file);
+  });
+});
+let tesseractLoading = null;
+function loadTesseract(){
+  if (window.Tesseract) return Promise.resolve();
+  if (!tesseractLoading) {
+    tesseractLoading = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("load failed"));
+      document.head.appendChild(script);
+    });
+  }
+  return tesseractLoading;
+}
+async function runOcr(prefix, file){
+  const msg = $(prefix + "-searchMsg");
+  const box = $(prefix + "-nameResults");
+  msg.textContent = "載入文字辨識中…（第一次較久，之後會快取）";
+  try {
+    await loadTesseract();
+    const { data } = await Tesseract.recognize(file, "chi_tra+eng", {
+      logger: m => {
+        if (m.status === "recognizing text")
+          msg.textContent = "辨識包裝文字中… " +
+            Math.round((m.progress || 0) * 100) + "%";
+      }
+    });
+    const bad = /營養|成分|保存|製造|有效|地址|電話|熱量|蛋白質|脂肪|碳水|鈉|糖|過敏|原產|進口|公司|有限公司|www\.|http/i;
+    const lines = String(data.text || "").split("\n")
+      .map(x => x.replace(/\s+/g, " ").trim())
+      .filter(x => x.length >= 2 && x.length <= 30 && !bad.test(x) &&
+        (/[\u4e00-\u9fff]/.test(x) || /[A-Za-z]{3,}/.test(x)));
+    const uniq = [...new Set(lines)].slice(0, 8);
+    if (!uniq.length) {
+      msg.textContent = "辨識不到清楚文字，請換一張包裝正面、字大清楚的照片，或手動填名稱。";
+      return;
+    }
+    msg.textContent = "辨識到以下文字，點選商品名稱（或品牌＋品名）：";
+    box.innerHTML = uniq.map(line =>
+      '<button type="button" class="btn-small" data-ocr-line="' +
+      esc(line) + '" style="margin:0 6px 8px 0">' + esc(line) +
+      "</button>").join("");
+    const nameEl = $(prefix + "-name");
+    if (!nameEl.value.trim()) {
+      const best = uniq.find(x => /[\u4e00-\u9fff]/.test(x)) || uniq[0];
+      nameEl.value = best;
+    }
+  } catch(e) {
+    msg.textContent = "文字辨識載入失敗，請檢查網路後再試，或手動填名稱。";
+  }
+}
+
 /* ===== 條碼查商品（Open Food Facts） ===== */
 const hasChinese = s => /[\u4e00-\u9fff]/.test(String(s || ""));
 async function fetchWithTimeout(url, ms, options){
@@ -1650,7 +1837,7 @@ async function lookupBarcode(barcode){
 $("btnEditSearch").addEventListener("click", async () => {
   const msg = $("editSearchMsg");
   const barcode = $("e-barcode").value.replace(/\D/g, "");
-  if (!barcode) { msg.textContent = "請先填條碼，再按搜尋網路資料。"; return; }
+  if (!barcode) { searchByName("e"); return; }
   const btn = $("btnEditSearch");
   btn.disabled = true; btn.textContent = "搜尋中…";
   msg.textContent = "用條碼 " + barcode + " 查詢網路資料中…";
