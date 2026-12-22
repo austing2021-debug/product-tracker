@@ -1396,15 +1396,41 @@ async function searchByName(prefix){
       return (data.products || []).map(x => ({ host, ...x }));
     } catch(e) { return []; }
   }));
+  // 相關性過濾：公開庫名稱搜尋常回不相關商品，只留名稱/品牌沾邊的
+  const bigrams = t => {
+    const clean = String(t || "").replace(/\s+/g, "").toLowerCase();
+    const set = new Set();
+    for (let i = 0; i + 1 < clean.length; i++) set.add(clean.slice(i, i + 2));
+    return set;
+  };
+  const queryGrams = bigrams(name + brand);
+  const relevance = candName => {
+    const grams = bigrams(candName);
+    let hit = 0;
+    grams.forEach(g => { if (queryGrams.has(g)) hit++; });
+    return hit;
+  };
   const seen = new Set();
   const list = [];
+  // 已知台灣商品：名稱沾邊直接列為候選
+  Object.entries(KNOWN_PRODUCTS).forEach(([code, known]) => {
+    if (relevance(known.name + (known.brand || "")) >= 2) {
+      seen.add(code);
+      list.push({ code, name: known.name, brand: known.brand || "",
+        spec: "", image: known.image || "", origin: "台灣",
+        manufacturer: known.brand || "",
+        productUrl: known.productUrl || "", category: "食品", score: 99 });
+    }
+  });
   results.flat().forEach(x => {
     const candName = x["product_name_zh-TW"] || x.product_name_zh ||
       x.product_name_en || x.product_name || "";
     if (!candName || !x.code || seen.has(x.code)) return;
-    seen.add(x.code);
     const rawBrand = String(x.brands_zh || x.brands || "").split(",")[0].trim();
-    list.push({
+    const score = relevance(candName + rawBrand);
+    if (score < 2) return;
+    seen.add(x.code);
+    list.push({ score,
       code: x.code, name: candName,
       brand: BRAND_ZH[rawBrand.toLowerCase()] || rawBrand,
       spec: x.quantity || "",
@@ -1415,7 +1441,7 @@ async function searchByName(prefix){
       category: x.host.includes("openfoodfacts") ? "食品" : "其他"
     });
   });
-  nameCandidates[prefix] = list.slice(0, 10);
+  nameCandidates[prefix] = list.sort((a, b) => b.score - a.score).slice(0, 10);
   if (!nameCandidates[prefix].length) {
     const q = encodeURIComponent(query);
     msg.innerHTML = "公開商品庫查不到同款（台灣商品常見）。可用 " +
