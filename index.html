@@ -37,11 +37,30 @@ input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(
 label{font-size:13px;color:var(--muted);display:block;margin:10px 0 4px}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px}
 .grid2>*{min-width:0}
-.stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:99px;
-  padding:6px 14px;font-size:13px;color:var(--muted)}
-.stat b{font-size:15px;color:var(--ink);margin-right:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;
+  padding:12px 14px;font-size:13px;color:var(--muted);text-align:left;
+  box-shadow:0 1px 4px rgba(120,90,20,.06)}
+.stat b{display:block;font-size:24px;color:var(--ink);line-height:1.2}
 .stat.warn b{color:var(--warn-ink)} .stat.danger b{color:var(--danger-ink)}
+.stat .stat-sub{display:block;font-size:12px;margin-top:2px}
+.priority-row{display:flex;gap:8px;align-items:center;padding:9px 0;
+  border-bottom:1px solid var(--line)}
+.priority-row:last-child{border-bottom:0}
+.priority-row .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.shop-group{margin-bottom:14px}
+.shop-row{display:flex;gap:10px;align-items:center;padding:10px 12px;
+  border:1px solid var(--line);border-radius:12px;margin-bottom:8px;
+  background:#fff}
+.shop-row input[type=checkbox]{width:22px;height:22px;min-height:22px;flex:none}
+.shop-row .grow{min-width:0}
+.shop-row.done .shop-name{text-decoration:line-through;color:var(--muted)}
+.fab{position:relative}
+.fab-badge{position:absolute;top:-4px;right:-4px;background:var(--danger-ink);
+  color:#fff;font-size:11px;font-weight:700;border-radius:99px;
+  min-width:20px;height:20px;line-height:20px;text-align:center;padding:0 5px}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .toolbar input[type=search]{flex:2 1 220px;background:#ececea;border-color:transparent;
   border-radius:12px;padding:12px 16px}
@@ -81,7 +100,7 @@ a.product-img:active{transform:translateY(-1px);
 .badge.warn{background:var(--warn-bg);color:var(--warn-ink);font-weight:700}
 .badge.danger{background:var(--danger-bg);color:var(--danger-ink);font-weight:700}
 .card-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
-  margin-top:auto;padding-top:14px}
+  margin-top:auto;padding-top:14px;min-height:92px;align-content:flex-end}
 .card-actions button{border-radius:99px;background:#fff;min-height:38px;
   padding:7px 15px;box-shadow:0 3px 10px rgba(60,50,20,.14);font-size:14px}
 .card-actions .btn-danger{background:#fff;color:var(--danger-ink)}
@@ -141,13 +160,33 @@ h2{font-size:17px;margin:4px 0 8px}
 <main>
   <section class="view active" id="view-home">
     <div class="stats">
-      <div class="stat"><b id="statTotal">0</b>商品總數</div>
-      <div class="stat warn"><b id="statSoon">0</b>30 天內到期</div>
-      <div class="stat danger"><b id="statExpired">0</b>已過期</div>
+      <button type="button" class="stat" id="statCardTotal">
+        <b id="statTotal">0</b>商品總數
+        <span class="stat-sub" id="statExpiredSub">已過期 0</span></button>
+      <button type="button" class="stat warn" id="statCardSoon">
+        <b id="statSoon">0</b><span id="statSoonLabel">30 天內到期</span>
+        <span class="stat-sub">點我只看這些</span></button>
+      <button type="button" class="stat danger" id="statCardLow">
+        <b id="statLow">0</b>低庫存
+        <span class="stat-sub">達到補貨門檻</span></button>
+      <button type="button" class="stat" id="statCardShop">
+        <b id="statShop">0</b>購物清單
+        <span class="stat-sub" id="statShopSub">預估 NT$ 0</span></button>
+    </div>
+    <div class="card" id="priorityCard" style="display:none">
+      <h2>⚠️ 優先處理</h2>
+      <div id="priorityList"></div>
     </div>
     <div class="toolbar">
       <input id="searchInput" type="search" placeholder="搜尋">
       <select id="filterCategory" aria-label="類別篩選"></select>
+      <select id="filterStatus" aria-label="狀態篩選">
+        <option value="">全部狀態</option>
+        <option value="soon">即將到期</option>
+        <option value="expired">已過期</option>
+        <option value="low">低庫存</option>
+        <option value="normal">庫存正常</option>
+      </select>
       <select id="sortSelect" aria-label="排序">
         <option value="expiry">依有效日期（近→遠）</option>
         <option value="name">依名稱</option>
@@ -178,6 +217,16 @@ h2{font-size:17px;margin:4px 0 8px}
       </div>
       <p class="notice" id="lookupMsg"></p>
       <div id="lookupLinks"></div>
+    </div>
+    <div class="card">
+      <h2>沒有條碼的商品</h2>
+      <p class="notice">散裝、蔬果、自製食品沒有條碼也能紀錄：直接填名稱，
+        可用手機拍商品照片當圖片，查價會用商品名稱搜尋。</p>
+      <div class="row" id="quickTemplates"></div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn-yellow grow" id="btnManualAdd">
+          ✏️ 手動新增（無條碼）</button>
+      </div>
     </div>
     <form class="card" id="itemForm">
       <h2 id="formTitle">商品資料</h2>
@@ -210,14 +259,48 @@ h2{font-size:17px;margin:4px 0 8px}
         <div><label>規格</label><input id="f-spec" placeholder="250g / 12 入"></div>
         <div><label>數量</label><input id="f-qty" type="number" min="0" step="1" value="1"></div>
       </div>
+      <div class="grid2">
+        <div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
+          <input id="f-lowStock" type="number" min="0" step="1" placeholder="例如 1"></div>
+        <div></div>
+      </div>
       <p class="small" id="nameHint" style="display:none;margin:4px 0 0"></p>
-      <label>圖片網址</label><input id="f-image" type="url" placeholder="https://…">
+      <label>商品照片（拍照或選相簿，自動壓縮）</label>
+      <input type="file" id="f-photo" accept="image/*">
+      <label>或圖片網址</label><input id="f-image" type="url" placeholder="https://…">
       <div id="f-imagePreview" style="margin-top:8px"></div>
       <label>商品網址</label><input id="f-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="f-note" rows="2"></textarea>
       <div class="row" style="margin-top:14px">
         <button type="submit" class="btn-primary grow" id="btnSave">儲存商品</button>
         <button type="button" id="btnClearForm">清空</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="view" id="view-shopping">
+    <div class="card">
+      <h2>🛒 購物清單</h2>
+      <p class="notice" id="shopSummary">待買 0 項・預估 NT$ 0</p>
+      <div class="row">
+        <button class="grow" id="btnShareShop">📋 複製清單文字</button>
+        <button class="btn-primary grow" id="btnFinishShop" disabled>
+          完成採購並加入庫存</button>
+      </div>
+    </div>
+    <div id="shopGroups"></div>
+    <form class="card" id="shopForm">
+      <h2>手動新增項目</h2>
+      <div class="grid2">
+        <div><label>商品名稱 *</label><input id="s-name" required></div>
+        <div><label>數量</label><input id="s-qty" type="number" min="1" step="1" value="1"></div>
+      </div>
+      <div class="grid2">
+        <div><label>預估單價（NT$）</label><input id="s-price" type="number" min="0" step="any"></div>
+        <div><label>建議通路</label><input id="s-channel" placeholder="全聯 / 家樂福…"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button type="submit" class="btn-primary grow">加入清單</button>
       </div>
     </form>
   </section>
@@ -239,6 +322,16 @@ h2{font-size:17px;margin:4px 0 8px}
         <button class="btn-danger grow" id="btnClearCode">移除家庭碼（只用本機）</button>
       </div>
       <p class="notice" id="settingsMsg"></p>
+    </div>
+    <div class="card">
+      <h2>提醒設定</h2>
+      <label>即期提醒天數（有效日期在幾天內標示即將到期）</label>
+      <select id="remindDaysSelect">
+        <option value="7">7 天</option>
+        <option value="14">14 天</option>
+        <option value="30">30 天</option>
+        <option value="60">60 天</option>
+      </select>
     </div>
     <div class="card">
       <h2>資料備份</h2>
@@ -291,7 +384,14 @@ h2{font-size:17px;margin:4px 0 8px}
         <div><label>規格</label><input id="e-spec" placeholder="250g / 12 入"></div>
         <div><label>數量</label><input id="e-qty" type="number" min="0" step="1" value="1"></div>
       </div>
-      <label>圖片網址</label><input id="e-image" type="url" placeholder="https://…">
+      <div class="grid2">
+        <div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
+          <input id="e-lowStock" type="number" min="0" step="1" placeholder="例如 1"></div>
+        <div></div>
+      </div>
+      <label>商品照片（拍照或選相簿，自動壓縮）</label>
+      <input type="file" id="e-photo" accept="image/*">
+      <label>或圖片網址</label><input id="e-image" type="url" placeholder="https://…">
       <div id="e-imagePreview" style="margin-top:8px"></div>
       <label>商品網址</label><input id="e-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="e-note" rows="2"></textarea>
@@ -345,6 +445,10 @@ h2{font-size:17px;margin:4px 0 8px}
   <button type="button" class="fab" data-view="settings" title="設定列表" aria-label="設定列表">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
   </button>
+  <button type="button" class="fab" data-view="shopping" title="購物清單" aria-label="購物清單">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2l2.4 11h10.4l2-8H6"/></svg>
+    <span class="fab-badge" id="shopBadge" style="display:none">0</span>
+  </button>
   <button type="button" class="fab active" data-view="home" title="商品列表" aria-label="商品列表">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.7 7.4 4.2 4 4.2v13.6c3.4 0 6 .5 8 2 2-1.5 4.6-2 8-2V4.2c-3.4 0-6 .5-8 2z"/><path d="M12 6.2v13.6"/></svg>
   </button>
@@ -361,7 +465,7 @@ const CFG = window.PRODUCT_TRACKER_CONFIG || {};
 const LS_DATA = "productTracker.data.v1";
 const LS_CODE = "productTracker.familyCode";
 const DEFAULT_CATEGORIES = ["食品","飲料","日用品","清潔","藥品保健","其他"];
-let state = { items: [], updated_at: null };
+let state = { items: [], shopping: [], settings: { remindDays: 30 }, updated_at: null };
 let familyCode = localStorage.getItem(LS_CODE) || "";
 let syncTimer = null, syncing = false, dirtyWhileSyncing = false;
 
@@ -387,9 +491,21 @@ function loadLocal(){
     const raw = localStorage.getItem(LS_DATA);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.items)) state = parsed;
+      if (parsed && Array.isArray(parsed.items)) { state = parsed; normalizeState(); }
     }
   } catch(e) { /* 本機資料損壞時以空資料開始 */ }
+}
+function normalizeState(){
+  if (!Array.isArray(state.items)) state.items = [];
+  if (!Array.isArray(state.shopping)) state.shopping = [];
+  state.settings = state.settings || {};
+  if (![7,14,30,60].includes(Number(state.settings.remindDays)))
+    state.settings.remindDays = 30;
+}
+function remindDays(){ return Number(state.settings?.remindDays) || 30; }
+function isLow(item){
+  return item.lowStock !== "" && item.lowStock != null &&
+    (Number(item.qty) || 0) <= Number(item.lowStock);
 }
 function saveLocal(){
   localStorage.setItem(LS_DATA, JSON.stringify(state));
@@ -446,7 +562,7 @@ async function syncNow(){
       const remoteTime = Date.parse(remote.updated_at || remote.data.updated_at || 0);
       const localTime = Date.parse(state.updated_at || 0);
       if (remoteTime > localTime) {
-        state = remote.data;
+        state = remote.data; normalizeState();
         state.updated_at = remote.updated_at || state.updated_at;
         saveLocal(); renderAll();
         setSyncStatus("已同步（採用雲端較新資料）");
@@ -484,8 +600,8 @@ function expiryBadge(item){
   if (days === null) return "";
   if (days < 0) return '<span class="badge danger">已過期 ' + (-days) + ' 天</span>';
   if (days === 0) return '<span class="badge danger">今天到期</span>';
-  if (days <= 30) return '<span class="badge warn">' + days + ' 天後到期</span>';
-  return '<span class="badge">有效日期 ' + esc(item.expiry) + '</span>';
+  if (days <= remindDays()) return '<span class="badge warn">剩 ' + days + ' 天</span>';
+  return "";
 }
 function lowestPrice(item){
   const prices = (item.priceHistory || []).map(p => Number(p.price))
@@ -509,23 +625,70 @@ function renderCategoryOptions(){
   $("categoryList").innerHTML =
     cats.map(c => '<option value="' + esc(c) + '">').join("");
 }
+function shopTotals(){
+  const pending = state.shopping.filter(x => !x.checked);
+  const est = pending.reduce((sum, x) =>
+    sum + (Number(x.estPrice) || 0) * (Number(x.qty) || 1), 0);
+  return { pending: pending.length, est,
+           done: state.shopping.length - pending.length };
+}
 function renderStats(){
-  let soon = 0, expired = 0;
+  let soon = 0, expired = 0, low = 0;
   state.items.forEach(i => {
     const d = daysUntil(i.expiry);
     if (d !== null && d < 0) expired++;
-    else if (d !== null && d <= 30) soon++;
+    else if (d !== null && d <= remindDays()) soon++;
+    if (isLow(i)) low++;
   });
+  const shop = shopTotals();
   $("statTotal").textContent = state.items.length;
+  $("statExpiredSub").textContent = "已過期 " + expired;
   $("statSoon").textContent = soon;
-  $("statExpired").textContent = expired;
+  $("statSoonLabel").textContent = remindDays() + " 天內到期";
+  $("statLow").textContent = low;
+  $("statShop").textContent = shop.pending;
+  $("statShopSub").textContent = "預估 NT$ " + Math.round(shop.est).toLocaleString();
+  const badge = $("shopBadge");
+  badge.textContent = shop.pending;
+  badge.style.display = shop.pending ? "" : "none";
+}
+function renderPriority(){
+  const list = state.items.map(i => ({ i, d: daysUntil(i.expiry) }))
+    .filter(x => (x.d !== null && x.d <= remindDays()) || isLow(x.i))
+    .sort((a, b) => {
+      const rank = x => x.d !== null && x.d < 0 ? 0
+        : x.d !== null && x.d <= remindDays() ? 1 : 2;
+      return rank(a) - rank(b) || ((a.d ?? 9999) - (b.d ?? 9999));
+    }).slice(0, 5);
+  $("priorityCard").style.display = list.length ? "" : "none";
+  $("priorityList").innerHTML = list.map(({ i, d }) => {
+    const tags = [];
+    if (d !== null && d < 0) tags.push('<span class="badge danger">已過期 ' + (-d) + ' 天</span>');
+    else if (d === 0) tags.push('<span class="badge danger">今天到期</span>');
+    else if (d !== null && d <= remindDays()) tags.push('<span class="badge warn">剩 ' + d + ' 天</span>');
+    if (isLow(i)) tags.push('<span class="badge danger">低庫存（剩 ' + esc(i.qty ?? 0) + '）</span>');
+    return '<div class="priority-row"><span class="grow" title="' + esc(i.name) + '">' +
+      esc(i.name) + '</span>' + tags.join(" ") +
+      '<button type="button" class="btn-small" data-pri="shop" data-id="' + esc(i.id) + '">補貨</button>' +
+      '<button type="button" class="btn-small" data-pri="edit" data-id="' + esc(i.id) + '">查看</button></div>';
+  }).join("");
 }
 function visibleItems(){
   const q = $("searchInput").value.trim().toLowerCase();
   const cat = $("filterCategory").value;
+  const status = $("filterStatus").value;
   const sort = $("sortSelect").value;
   let list = state.items.filter(i => {
     if (cat && i.category !== cat) return false;
+    if (status) {
+      const d = daysUntil(i.expiry);
+      const soon = d !== null && d >= 0 && d <= remindDays();
+      const expired = d !== null && d < 0;
+      if (status === "soon" && !soon) return false;
+      if (status === "expired" && !expired) return false;
+      if (status === "low" && !isLow(i)) return false;
+      if (status === "normal" && (soon || expired || isLow(i))) return false;
+    }
     if (!q) return true;
     return [i.name, i.barcode, i.brand, i.location, i.category, i.spec, i.store,
             i.origin, i.manufacturer, i.shelfLife, i.note]
@@ -586,19 +749,22 @@ function renderList(){
         esc(i.qty ?? 1) + '</b></div></div>' +
       '<div class="card-actions">' +
         (i.category ? '<span class="badge">' + esc(i.category) + '</span>' : "") +
+        expiryBadge(i) +
+        (isLow(i) ? '<span class="badge danger">低庫存</span>' : "") +
         '<span class="grow"></span>' +
+        '<button data-act="shop" data-id="' + esc(i.id) + '">🛒 補貨</button>' +
         '<button data-act="price" data-id="' + esc(i.id) + '">查價</button>' +
         '<button data-act="edit" data-id="' + esc(i.id) + '">編輯</button>' +
         '<button class="btn-danger" data-act="del" data-id="' + esc(i.id) + '">刪除</button>' +
       '</div></article>';
   }).join("");
 }
-function renderAll(){ renderCategoryOptions(); renderStats(); renderList(); }
+function renderAll(){ renderCategoryOptions(); renderStats(); renderPriority(); renderList(); renderShopping(); }
 
 /* ===== 表單（新增/編輯） ===== */
 const FIELDS = ["name","barcode","category","brand","manufacturer","origin",
                 "mfgDate","shelfLife","expiry","store","buyDate","price",
-                "spec","qty","image","productUrl","note"];
+                "spec","qty","lowStock","image","productUrl","note"];
 function updateImagePreview(prefix){
   const box = $(prefix + "-imagePreview");
   const url = normalizeImageUrl($(prefix + "-image").value);
@@ -650,6 +816,8 @@ function collectForm(prefix){
   const data = {};
   FIELDS.forEach(f => data[f] = $(prefix + "-" + f).value.trim());
   data.qty = Math.max(0, parseInt(data.qty, 10) || 0);
+  data.lowStock = data.lowStock === "" ? ""
+    : Math.max(0, parseInt(data.lowStock, 10) || 0);
   return data;
 }
 function saveItem(data, id){
@@ -663,6 +831,17 @@ function saveItem(data, id){
       const dup = state.items.find(i => i.barcode === data.barcode);
       if (dup && !confirm("條碼 " + data.barcode + " 已有紀錄「" + dup.name +
           "」，仍要新增一筆嗎？")) return false;
+    } else {
+      const dup = state.items.find(i =>
+        String(i.name).trim() === data.name.trim());
+      if (dup && !confirm("已有同名紀錄「" + dup.name +
+          "」（數量 " + (dup.qty ?? 0) + "）。要改成更新那一筆的數量嗎？" +
+          "\n按「確定」開啟編輯，按「取消」仍新增一筆。")) {
+        // 使用者選取消：照常新增
+      } else if (dup) {
+        openEditDialog(dup);
+        return false;
+      }
     }
     state.items.push(Object.assign(
       { id: uid(), createdAt: Date.now(), priceHistory: [] }, data));
@@ -709,10 +888,205 @@ $("itemList").addEventListener("click", e => {
     }
   } else if (act === "price") {
     openPriceDialog(item);
+  } else if (act === "shop") {
+    addToShopping(item);
   }
 });
-["searchInput","filterCategory","sortSelect"].forEach(id =>
+["searchInput","filterCategory","filterStatus","sortSelect"].forEach(id =>
   $(id).addEventListener("input", renderList));
+
+/* ===== 無條碼：照片與常用範本 ===== */
+function handlePhotoFile(prefix, file){
+  if (!file) return;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const max = 800;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    $(prefix + "-image").value = canvas.toDataURL("image/jpeg", 0.82);
+    updateImagePreview(prefix);
+    URL.revokeObjectURL(url);
+    toast("照片已加入（已壓縮）");
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("照片讀取失敗"); };
+  img.src = url;
+}
+["f","e"].forEach(prefix =>
+  $(prefix + "-photo").addEventListener("change", e => {
+    handlePhotoFile(prefix, e.target.files[0]);
+    e.target.value = "";
+  }));
+const QUICK_TEMPLATES = [
+  { name: "雞蛋", category: "食品" }, { name: "鮮乳", category: "飲料" },
+  { name: "衛生紙", category: "日用品" }, { name: "洗碗精", category: "清潔" },
+  { name: "白米", category: "食品" }, { name: "蔬菜", category: "食品" },
+  { name: "水果", category: "食品" }, { name: "麵包", category: "食品" },
+];
+$("quickTemplates").innerHTML = QUICK_TEMPLATES.map((t, idx) =>
+  '<button type="button" class="btn-small" data-template="' + idx + '">' +
+  esc(t.name) + "</button>").join("");
+$("quickTemplates").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-template]");
+  if (!btn) return;
+  const t = QUICK_TEMPLATES[Number(btn.dataset.template)];
+  clearForm();
+  $("f-name").value = t.name;
+  $("f-category").value = t.category;
+  $("f-name").focus();
+  $("itemForm").scrollIntoView({ behavior: "smooth" });
+});
+$("btnManualAdd").addEventListener("click", () => {
+  clearForm();
+  $("f-name").focus();
+  $("itemForm").scrollIntoView({ behavior: "smooth" });
+});
+
+/* ===== 購物清單 ===== */
+function bestChannel(item){
+  const hist = (item.priceHistory || [])
+    .filter(x => Number(x.price) > 0)
+    .sort((a, b) => Number(a.price) - Number(b.price));
+  let src = hist.length ? String(hist[0].source || "") : String(item.store || "");
+  src = src.replace(/（自動查價）/g, "").trim();
+  if (src.startsWith("飛比・")) src = src.slice(3);
+  return src;
+}
+function addToShopping(item){
+  const exist = state.shopping.find(x => x.itemId === item.id && !x.checked);
+  if (exist) {
+    exist.qty = (Number(exist.qty) || 1) + 1;
+    toast("已在購物清單，數量 +1");
+  } else {
+    state.shopping.push({ id: uid(), itemId: item.id, name: item.name,
+      qty: 1, estPrice: lowestPrice(item) || "", channel: bestChannel(item),
+      checked: false });
+    toast("已加入購物清單");
+  }
+  touch(); renderAll();
+}
+function renderShopping(){
+  const t = shopTotals();
+  $("shopSummary").textContent = "待買 " + t.pending + " 項・預估 NT$ " +
+    Math.round(t.est).toLocaleString() + "・已勾選 " + t.done + " 項";
+  $("btnFinishShop").disabled = t.done === 0;
+  if (!state.shopping.length) {
+    $("shopGroups").innerHTML =
+      '<div class="card empty">購物清單是空的。<br>在商品卡按「🛒 補貨」，或下方手動新增。</div>';
+    return;
+  }
+  const groups = new Map();
+  state.shopping.forEach(x => {
+    const key = x.channel || "未指定通路";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
+  });
+  const keys = [...groups.keys()].sort((a, b) =>
+    (a === "未指定通路") - (b === "未指定通路") || a.localeCompare(b, "zh-Hant"));
+  $("shopGroups").innerHTML = keys.map(key => {
+    const rows = groups.get(key);
+    const sub = rows.filter(x => !x.checked).reduce((sum, x) =>
+      sum + (Number(x.estPrice) || 0) * (Number(x.qty) || 1), 0);
+    return '<div class="card shop-group"><h2>' + esc(key) +
+      ' <span class="small">預估 NT$ ' + Math.round(sub).toLocaleString() +
+      '</span></h2>' + rows.map(x =>
+      '<div class="shop-row' + (x.checked ? " done" : "") + '">' +
+      '<input type="checkbox" data-shop-check="' + esc(x.id) + '"' +
+        (x.checked ? " checked" : "") + ' aria-label="已購買">' +
+      '<span class="grow"><span class="shop-name">' + esc(x.name) + '</span>' +
+      '<span class="small"> × ' + esc(x.qty || 1) +
+      (x.estPrice ? "・預估 NT$ " + esc(x.estPrice) : "") + '</span></span>' +
+      '<button type="button" class="btn-small btn-danger" data-shop-del="' +
+        esc(x.id) + '">刪除</button></div>').join("") + "</div>";
+  }).join("");
+}
+$("shopGroups").addEventListener("change", e => {
+  const id = e.target.dataset.shopCheck;
+  if (!id) return;
+  const entry = state.shopping.find(x => x.id === id);
+  if (entry) { entry.checked = e.target.checked; touch(); renderAll(); }
+});
+$("shopGroups").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-shop-del]");
+  if (!btn) return;
+  state.shopping = state.shopping.filter(x => x.id !== btn.dataset.shopDel);
+  touch(); renderAll(); toast("已移除");
+});
+$("shopForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("s-name").value.trim();
+  if (!name) return;
+  state.shopping.push({ id: uid(), itemId: "", name,
+    qty: Math.max(1, parseInt($("s-qty").value, 10) || 1),
+    estPrice: $("s-price").value.trim(), channel: $("s-channel").value.trim(),
+    checked: false });
+  e.target.reset(); $("s-qty").value = 1;
+  touch(); renderAll(); toast("已加入購物清單");
+});
+$("btnFinishShop").addEventListener("click", () => {
+  const done = state.shopping.filter(x => x.checked);
+  if (!done.length) return;
+  done.forEach(x => {
+    const item = state.items.find(i => i.id === x.itemId);
+    if (item) item.qty = (Number(item.qty) || 0) + (Number(x.qty) || 1);
+    else state.items.push({ id: uid(), createdAt: Date.now(), priceHistory: [],
+      name: x.name, qty: Number(x.qty) || 1, price: x.estPrice || "",
+      store: x.channel || "", category: "", barcode: "", brand: "",
+      manufacturer: "", origin: "", mfgDate: "", shelfLife: "", expiry: "",
+      buyDate: todayStr(), spec: "", lowStock: "", image: "",
+      productUrl: "", note: "" });
+  });
+  state.shopping = state.shopping.filter(x => !x.checked);
+  touch(); renderAll();
+  toast("已完成採購，" + done.length + " 項加入庫存");
+  switchView("home");
+});
+$("btnShareShop").addEventListener("click", async () => {
+  const pending = state.shopping.filter(x => !x.checked);
+  if (!pending.length) { toast("購物清單沒有待買項目"); return; }
+  const lines = ["🛒 購物清單"];
+  const groups = new Map();
+  pending.forEach(x => {
+    const key = x.channel || "未指定通路";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
+  });
+  groups.forEach((rows, key) => {
+    lines.push("【" + key + "】");
+    rows.forEach(x => lines.push("・" + x.name + " × " + (x.qty || 1) +
+      (x.estPrice ? "（預估 NT$ " + x.estPrice + "）" : "")));
+  });
+  lines.push("預估總額 NT$ " + Math.round(shopTotals().est).toLocaleString());
+  try {
+    await navigator.clipboard.writeText(lines.join("\n"));
+    toast("清單文字已複製，可貼到 LINE 等地方");
+  } catch(e) { toast("複製失敗，請手動抄寫"); }
+});
+$("priorityList").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-pri]");
+  if (!btn) return;
+  const item = state.items.find(i => i.id === btn.dataset.id);
+  if (!item) return;
+  if (btn.dataset.pri === "shop") addToShopping(item);
+  else openEditDialog(item);
+});
+$("statCardSoon").addEventListener("click", () => {
+  $("filterStatus").value = "soon"; renderList();
+});
+$("statCardLow").addEventListener("click", () => {
+  $("filterStatus").value = "low"; renderList();
+});
+$("statCardTotal").addEventListener("click", () => {
+  $("filterStatus").value = ""; renderList();
+});
+$("statCardShop").addEventListener("click", () => switchView("shopping"));
+$("remindDaysSelect").addEventListener("change", e => {
+  state.settings.remindDays = Number(e.target.value);
+  touch(); renderAll(); toast("提醒天數已更新");
+});
 
 /* ===== 查價格 ===== */
 let priceItemId = null;
@@ -1506,7 +1880,7 @@ $("importInput").addEventListener("change", async e => {
     const parsed = JSON.parse(await file.text());
     if (!parsed || !Array.isArray(parsed.items)) throw new Error("格式不符");
     if (!confirm("匯入 " + parsed.items.length + " 筆商品，覆蓋目前資料？")) return;
-    state = parsed;
+    state = parsed; normalizeState();
     touch(); renderAll();
     toast("匯入完成");
   } catch(err) {
@@ -1526,8 +1900,9 @@ function switchView(name){
 document.querySelectorAll(".fab-stack button").forEach(b =>
   b.addEventListener("click", () => switchView(b.dataset.view)));
 
-loadLocal();
+loadLocal(); normalizeState();
 $("familyCodeInput").value = familyCode;
+$("remindDaysSelect").value = String(remindDays());
 renderAll();
 refreshSyncStatus();
 scheduleSync();
