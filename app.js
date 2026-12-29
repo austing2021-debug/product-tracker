@@ -4,7 +4,7 @@ const CFG = window.PRODUCT_TRACKER_CONFIG || {};
 /* ===== Auth + per-user/household cache + optimistic concurrency ===== */
 const DEFAULT_CATEGORIES=["食品","飲料","日用品","清潔","藥品保健","其他"];
 const SEC = window.TrackerSecurity;
-const LS_PREFIX = "productTracker.v2preview.data.";
+const LS_PREFIX = "productTracker.v2.data.";
 let state = SEC.EMPTY();
 let authClient = null, authUser = null, ctx = null, selectionRun = 0, authRun = 0;
 let households = [], syncTimer = null, syncing = false, editCount = 0;
@@ -88,7 +88,7 @@ async function loadHouseholds(userId){
  const select=$("householdSelect");select.replaceChildren(new Option("請選擇家庭",""));
  for(const h of households)select.append(new Option(h.name,h.id));
  let prior="";
- try{prior=localStorage.getItem("productTracker.v2preview.selected."+userId)||""}catch{}
+ try{prior=localStorage.getItem("productTracker.v2.selected."+userId)||""}catch{}
  if(households.some(x=>x.id===prior))await switchHousehold(prior);
  else if(households.length===1)await switchHousehold(households[0].id);
  else updateUi();
@@ -107,7 +107,7 @@ async function switchHousehold(id){
   try{cache=SEC.unpack(localStorage.getItem(SEC.key(userId,id)));}catch(e){recoverDraft={userId,householdId:id,raw:localStorage.getItem(SEC.key(userId,id))};$("btnRecoverDraft").hidden=false;throw Error("本機草稿需要修復或備份；尚未覆寫："+e.message)}
   const init=SEC.chooseInitial(remote,cache);
   state=init.state;ctx={userId,householdId:id,name:h.name,role:h.member_role,revision:init.revision,dirty:init.dirty};editCount++;
-  $("householdSelect").value=id;try{localStorage.setItem("productTracker.v2preview.selected."+userId,id);}catch{}
+  $("householdSelect").value=id;try{localStorage.setItem("productTracker.v2.selected."+userId,id);}catch{}
   updateUi();setConflict(init.conflict);saveLocal();if(ctx.dirty&&!pendingConflict)scheduleSync();showAuthError("");
  }catch(e){if(token===selectionRun){showAuthError("家庭資料未開啟："+e.message);setSyncStatus("未開啟家庭資料");}}
 }
@@ -190,7 +190,7 @@ $("btnSignOut").addEventListener("click",async()=>{
  if(dirty){alert("尚有未同步草稿。請先同步或下載 JSON 並解決衝突，再登出，以免資料遺失。");return;}
  const {error}=await authClient.auth.signOut({scope:"local"});
  if(error){showAuthError("登出失敗："+error.message);return;}
- try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(LS_PREFIX+userId+"."))localStorage.removeItem(k);}localStorage.removeItem("productTracker.v2preview.selected."+userId);}catch{}
+ try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(LS_PREFIX+userId+"."))localStorage.removeItem(k);}localStorage.removeItem("productTracker.v2.selected."+userId);}catch{}
  authUser=null;lockPrivate();updateUi();
 });
 async function onSession(session){
@@ -211,7 +211,7 @@ async function initAuth(){
  if(!publicKey){try{publicKey=JSON.parse(atob(k.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).role==="anon";}catch{}}
  if(!publicKey){showAuthError("無效的公開金鑰；拒絕啟動");return;}
  try{
-  authClient=window.supabase.createClient(CFG.SUPABASE_URL,k,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce",storageKey:CFG.AUTH_STORAGE_KEY||"productTracker.v2preview.auth"}});
+  authClient=window.supabase.createClient(CFG.SUPABASE_URL,k,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce",storageKey:CFG.AUTH_STORAGE_KEY||"productTracker.v2.auth"}});
   authClient.auth.onAuthStateChange((event,session)=>setTimeout(()=>void onSession(session),0));
   const {data,error}=await authClient.auth.getSession();if(error)throw error;await onSession(data.session);
  }catch(e){showAuthError("無法啟動安全登入："+e.message);}

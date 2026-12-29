@@ -57,7 +57,7 @@ function validate(raw){
  if(new TextEncoder().encode(JSON.stringify(result)).length>MAX_BYTES)throw Error("資料已超過 2 MiB");
  return result;
 }
-function key(user,household){if(!user||!household)throw Error("未建立合法的家庭範圍");return "productTracker.v2preview.data."+id(user)+"."+id(household);}
+function key(user,household){if(!user||!household)throw Error("未建立合法的家庭範圍");return "productTracker.v2.data."+id(user)+"."+id(household);}
 function unpack(value){if(!value)return null;const x=JSON.parse(value);if(!Number.isSafeInteger(x.revision)||x.revision<0||typeof x.dirty!=="boolean")throw Error("本機同步資料格式錯誤");return {...x,state:validate(x.state)};}
 function chooseInitial(remote,cache){const r=validate(remote.data);if(!Number.isSafeInteger(Number(remote.revision))||Number(remote.revision)<0)throw Error("雲端版本錯誤");const revision=Number(remote.revision);if(cache?.dirty)return {state:cache.state,revision:cache.revision,dirty:true,conflict:cache.revision!==revision};return {state:r,revision,dirty:false,conflict:false};}
 function afterSave(result,ctx,editCount){if(!result||result.ok!==true)return {conflict:true,dirty:true};const revision=Number(result.revision);if(!Number.isSafeInteger(revision)||revision!==ctx.revision+1)throw Error("同步版本不一致");return {revision,dirty:editCount!==ctx.sentEditCount,conflict:false};}
