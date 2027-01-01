@@ -378,7 +378,7 @@ function renderTable(list){
     "<th>最近到期</th><th>狀態</th><th>操作</th></tr>" +
     list.map(i => "<tr><td>" + esc(i.name) + "</td><td>" +
       esc([i.category, i.location].filter(Boolean).join("・") || "—") +
-      "</td><td>" + totalQty(i) + esc(i.unit || "") + "</td><td>" +
+      "</td><td>" + totalQty(i) + "</td><td>" +
       esc(nearestExpiry(i) || "—") + "</td><td>" + statusTags(i) +
       '</td><td style="white-space:nowrap">' +
       '<button class="btn-small" data-act="shop" data-id="' + esc(i.id) + '">補貨</button> ' +
@@ -409,7 +409,7 @@ function renderList(){
         'aria-label="開啟「' + esc(i.name) + '」商品網頁">' + img + '</a>' +
       '<div><h3 title="' + esc(i.name) + '">' + esc(i.name) + '</h3>' +
       cardFacts(i)+'</div>'+
-      '<div class="amt">'+esc(totalQty(i))+'<small>'+esc(i.unit||"件")+'</small></div>'+
+      '<div class="amt">'+esc(totalQty(i))+'</div>'+
       '<div class="card-actions">' +
         '<span class="grow"></span>' +
         '<button data-act="shop" data-id="' + esc(i.id) + '">補貨</button>' +
@@ -423,8 +423,8 @@ function renderAll(){ renderCategoryOptions(); renderLocationOptions(); renderSt
 
 /* ===== 表單（新增/編輯） ===== */
 const FIELDS = ["name","barcode","category","brand","manufacturer","origin",
-                "mfgDate","shelfLife","expiry","store","buyDate","price",
-                "spec","qty","lowStock","unit","location","image","productUrl","note"];
+                "shelfLife","store","price",
+                "spec","lowStock","location","image","productUrl","note"];
 function updateImagePreview(prefix){
   const box=$(prefix+"-imagePreview"),url=normalizeImageUrl($(prefix+"-image").value);
   const remote=$(prefix+"-imageUrl");
@@ -451,32 +451,12 @@ for(const p of ["f","e"]){
     if(p==="f"){lastPack=null;$("ocrRetry").hidden=true}
   });
 }
-function autoExpiry(prefix){
-  const mfg = $(prefix + "-mfgDate").value;
-  const shelf = $(prefix + "-shelfLife").value.trim();
-  const expiryEl = $(prefix + "-expiry");
-  if (!mfg || !shelf || expiryEl.value) return;
-  const m = shelf.match(/(\d+(?:\.\d+)?)\s*(年|個月|月|週|星期|天|日)/);
-  if (!m) return;
-  const n = parseFloat(m[1]), unit = m[2];
-  const d = new Date(mfg + "T00:00:00");
-  if (isNaN(d)) return;
-  if (unit === "年") d.setFullYear(d.getFullYear() + n);
-  else if (unit === "個月" || unit === "月") d.setMonth(d.getMonth() + n);
-  else if (unit === "週" || unit === "星期") d.setDate(d.getDate() + n * 7);
-  else d.setDate(d.getDate() + n);
-  expiryEl.value = d.getFullYear() + "-" +
-    String(d.getMonth()+1).padStart(2,"0") + "-" +
-    String(d.getDate()).padStart(2,"0");
-}
-["f","e"].forEach(prefix => ["mfgDate","shelfLife"].forEach(f =>
-  $(prefix + "-" + f).addEventListener("change", () => autoExpiry(prefix))));
 function clearForm(){
   invalidateReads("f");lastPack=null;$("ocrRetry").hidden=true;$("moreFields").open=false;
   $("f-image").value="";
   $("packStatus").textContent="";$("marketLinks").replaceChildren();$("f-nameResults").replaceChildren();$("f-searchMsg").textContent="";
   $("itemForm").reset();
-  $("f-id").value = ""; $("f-qty").value = 1;
+  $("f-id").value = ""; resetNewLots();
   $("formTitle").textContent = "商品資料";
   $("btnSave").textContent = "儲存商品";
   $("nameHint").style.display = "none";
@@ -487,13 +467,15 @@ function fillForm(item, prefix){
   if (prefix === "f") clearForm(); else $("editForm").reset();
   $(prefix + "-id").value = item.id || "";
   FIELDS.forEach(f => { $(prefix + "-" + f).value = item[f] ?? ""; });
-  if ($(prefix + "-qty").value === "") $(prefix + "-qty").value = 1;
+  if(prefix==="e")$("e-buyDate").value=item.buyDate||"";
   updateImagePreview(prefix);
 }
 function collectForm(prefix){
   const data = {};
   FIELDS.forEach(f => data[f] = $(prefix + "-" + f).value.trim());
-  data.qty = Math.max(0, parseInt(data.qty, 10) || 0);
+  data.batches=collectBatches(prefix);
+  data.buyDate=prefix==="f"?(data.batches[0]?.date||""):$("e-buyDate").value;
+  syncDerived(data);
   data.lowStock = data.lowStock === "" ? ""
     : Math.max(0, parseInt(data.lowStock, 10) || 0);
   data.image=normalizeImageUrl(data.image); data.productUrl=safeLink(data.productUrl);
@@ -549,7 +531,7 @@ function batchRowHtml(b){
   return '<div class="grid2 batch-row" data-batch-id="' + esc(b.id||uid()) + '" style="align-items:end">' +
     '<div><label>批次日期</label><input type="date" data-batch="date" value="' +
       esc(b.date || "") + '"></div>' +
-    '<div><label>數量</label><input type="number" min="0" step="1" data-batch="qty" value="' +
+    '<div><label>數量</label><input type="number" min="0" max="1000000" required step="1" data-batch="qty" value="' +
       esc(b.qty ?? 1) + '"></div>' +
     '<div><label>到期日</label><input type="date" data-batch="expiry" value="' +
       esc(b.expiry || "") + '"></div>' +
@@ -564,8 +546,8 @@ function renderBatchEditor(item){
   $("batchEditor").innerHTML = batches.map(batchRowHtml).join("") ||
     '<p class="small">尚無批次，按下方新增。</p>';
 }
-function collectBatches(){
-  return [...document.querySelectorAll("#batchEditor .batch-row")]
+function collectBatches(prefix="e"){
+  return [...document.querySelectorAll(prefix==="e"?"#batchEditor .batch-row":"#newBatchEditor .batch-row")]
     .map(row => ({
       id: row.dataset.batchId||uid(),
       date: row.querySelector('[data-batch="date"]').value,
@@ -574,20 +556,36 @@ function collectBatches(){
       expiry: row.querySelector('[data-batch="expiry"]').value
     }));
 }
-$("btnAddBatch").addEventListener("click", () => {
-  if ($("batchEditor").querySelector(".small"))
-    $("batchEditor").innerHTML = "";
-  $("batchEditor").insertAdjacentHTML("beforeend",
-    batchRowHtml({ date: todayStr(), qty: 1, expiry: "" }));
-});
-$("batchEditor").addEventListener("click", e => {
-  const btn = e.target.closest("button[data-batch-del]");
-  if (btn){btn.closest(".batch-row").remove();refreshBatchDerived();}
-});
-function refreshBatchDerived(){const b=collectBatches();$("e-qty").value=SEC.totalQty({batches:b});$("e-expiry").value=SEC.nearestExpiry({batches:b});}
-$("batchEditor").addEventListener("input", refreshBatchDerived);
-
-$("btnAddBatch").addEventListener("click",refreshBatchDerived);
+function refreshBatchDerived(prefix="e"){
+  const rows=collectBatches(prefix);
+  const total=rows.reduce((sum,b)=>sum+b.qty,0);
+  $(prefix+"-qty").value=String(total);
+  const first=$(prefix==="e"?"batchEditor":"newBatchEditor").querySelector('[data-batch="qty"]');
+  if(first)first.setCustomValidity(total>1000000?"批次總數量不得超過一百萬。":"");
+}
+function resetNewLots(){
+  $("newBatchEditor").innerHTML=batchRowHtml({date:todayStr(),qty:1});
+  refreshBatchDerived("f");
+}
+for(const [prefix,boxId,addId] of [["f","newBatchEditor","addNewLot"],["e","batchEditor","btnAddBatch"]]){
+  const box=$(boxId);
+  const refresh=()=>refreshBatchDerived(prefix);
+  $(addId).addEventListener("click",()=>{
+    if(box.querySelector(".small"))box.replaceChildren();
+    box.insertAdjacentHTML("beforeend",batchRowHtml({date:todayStr(),qty:1}));
+    refresh();
+  });
+  box.addEventListener("click",e=>{
+    const btn=e.target.closest("[data-batch-del]");
+    if(!btn)return;
+    btn.closest(".batch-row").remove();
+    if(!box.querySelector(".batch-row"))box.innerHTML='<p class="small">目前沒有批次，庫存為 0。</p>';
+    refresh();
+  });
+  box.addEventListener("input",refresh);
+  box.addEventListener("change",refresh);
+}
+resetNewLots();
 $("editForm").addEventListener("invalid",e=>{const d=e.target.closest("details");if(d)d.open=true},true);
 function openEditDialog(item){
   invalidateReads("e");$("e-searchMsg").textContent="";$("e-nameResults").replaceChildren();
@@ -603,7 +601,7 @@ function openEditDialog(item){
 $("editForm").addEventListener("submit", e => {
   e.preventDefault();
   const data = collectForm("e");
-  data.batches = collectBatches();
+
   if (!saveItem(data, $("e-id").value)) return;
   $("editDialog").close();
 });
@@ -2063,7 +2061,7 @@ async function recordPack(file){
   const status=$("packStatus");
   if(file.size>20*1024*1024){status.textContent="照片超過 20 MB，請縮小再試。";return}
   const existingCode=digitsOf($("f-barcode").value);
-  const fresh=!existingCode&&!$("f-id").value&&!FIELDS.some(k=>{const el=$("f-"+k);return el.value&&el.value!==el.defaultValue&&k!=="qty"})&&$("f-qty").value==="1";
+  const fresh=!existingCode&&!$("f-id").value&&!FIELDS.some(k=>{const el=$("f-"+k);return el.value&&el.value!==el.defaultValue&&k!=="qty"})&&$("f-qty").value==="1"&&collectBatches("f").length===1;
   const auto=$("packAuto").checked;
   if($("f-name").value.trim()&&!existingCode&&!confirm("目前表單已有品名，是否保留品名並將照片附到這件商品？"))return;
   if($("f-image").value&&!confirm("將替換表單內的商品照片，繼續嗎？"))return;
