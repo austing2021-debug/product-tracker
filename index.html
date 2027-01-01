@@ -161,17 +161,44 @@ h2{font-size:17px;margin:4px 0 8px}
   font-size:14px;display:none;z-index:50;max-width:90vw;text-align:center}
 [hidden]{display:none!important}
 #authPanel{max-width:1120px;margin:16px auto;padding:14px} #authPanel .row button{flex:1} #sessionLabel{overflow-wrap:anywhere}
+:root{--bg:#edf3fa;--ink:#203651;--muted:#526982;--line:#dce6f0;--blue:#27587c;--blue-d:#183954;--yellow:#ff734c;--radius:20px;--lift:5px 7px 18px #abc0d54d,-4px -5px 14px #ffffffd9}
+body{background:linear-gradient(145deg,#f7fbff,#e6eef8) fixed;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+header{background:#edf4fbea;backdrop-filter:blur(16px);box-shadow:0 1px 0 #dce6f0;padding:14px max(16px,calc(50% - 544px));display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{display:flex;align-items:center;gap:10px;white-space:nowrap;letter-spacing:.05em}header .sub{color:var(--muted);text-align:right;overflow-wrap:anywhere;font-size:12px}
+header svg{background:linear-gradient(145deg,#ff9a68,#f85934);border-radius:13px;padding:7px;box-shadow:0 4px 10px #ef6b4036}
+.card,.product-card,.stat,dialog{background:#fbfdff;border:1px solid #fff;box-shadow:var(--lift);border-radius:20px;min-width:0}
+#authPanel{width:calc(100% - 32px);max-width:1088px;margin:16px auto 2px;padding:16px}
+#authPanel .row button{flex:0 1 auto}#authPanel:has(#btnSignOut:not([hidden])) h2{display:none}
+#authPanel:has(#btnSignOut:not([hidden])){display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 16px}
+#sessionLabel{margin:6px 0;flex:1}#householdControls{width:100%}
+button{background:#e8eff8;border-radius:13px;font-weight:550}button:hover{filter:brightness(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4382bb;outline-offset:2px}
+.btn-yellow,#btnScan,#quickScan{background:linear-gradient(130deg,#ff9365,#ff7045);color:#372016;font-weight:750}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.stat b{font-size:28px;margin-bottom:5px}.stat-sub{line-height:1.6}
+.toolbar input[type=search],.toolbar select,input,select,textarea{background:#f3f7fc;border:1px solid #dbe6f0;color:var(--ink);box-shadow:inset 2px 3px 6px #d1deed69;min-width:0}
+#itemList{grid-template-columns:repeat(auto-fill,minmax(min(100%,302px),1fr))}
+a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
+.fab-stack{left:50%;right:auto;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(94%,460px);flex-direction:row;gap:4px;background:#fbfdfffa;padding:7px;border:1px solid white;box-shadow:0 8px 30px #19395730;border-radius:24px}
+.fab{width:auto;flex:1;min-width:0;border-radius:18px;height:58px;flex-direction:column;gap:3px;background:none;color:#516780;font-size:12px;box-shadow:none}
+.fab svg{width:22px;height:22px}.fab.active,.fab-add.active{background:#ffe8df;color:#aa371b;box-shadow:inset 2px 2px 5px #d9886833}
+.fab-badge{right:8%;top:0}.fab[data-view=home]{order:-2}.fab-add{order:-1}.fab[data-view=settings]{order:2}
+#toast{bottom:105px}#view-add,#view-settings,#view-shopping{max-width:780px;margin:auto}
+#view-add>.card:first-child{background:linear-gradient(145deg,#fff,#edf5ff);padding:20px}#btnScan{min-height:54px}#scanBox{margin-bottom:12px}#scanBox video{max-height:45vh;object-fit:contain}
+#lookupLinks,.inventory-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.inventory-title{justify-content:space-between;margin:4px 0 16px}.inventory-title h2{font-size:22px;margin:0}
+#lookupLinks p{width:100%;font-size:14px;margin:4px 0}#lookupLinks button{overflow-wrap:anywhere;text-align:left}#lookupMsg:not(:empty){background:#e1edf9;border-radius:12px;padding:12px;font-size:15px}
+#itemForm,input{scroll-margin-top:96px}.notice{color:#455f78}#authError{color:#972024}
+@media(max-width:620px){.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{padding:10px 12px}.stat b{font-size:23px}#authPanel{width:calc(100% - 24px)}header h1{font-size:17px}header{padding:10px 12px}.toolbar{gap:7px}.toolbar button{font-size:13px;padding:8px;flex:auto}input,select,textarea{font-size:16px}#view-add>.card:first-child{padding:14px}.toolbar input[type=search]{flex-basis:100%}#barcodeInput{width:0;flex:1 1 130px}.grid2{gap:0 9px}}
 </style>
 </head>
 <body>
 <header>
-  <h1>🛒 商品紀錄與比價</h1>
+  <h1><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5v4"/></svg>家庭商品庫</h1>
   <div class="sub" id="syncStatus">正在確認登入狀態…</div>
 </header>
-<section class="card" id="authPanel" aria-live="polite"><h2>🔐 家庭資料同步</h2><p class="notice" id="sessionLabel">確認登入狀態中…</p><div class="row"><button type="button" id="btnGoogleLogin" class="btn-primary" hidden>Google 登入</button><button type="button" id="btnSignOut" class="btn-danger" hidden>登出</button></div><div id="householdControls" hidden><label for="householdSelect">選擇家庭</label><select id="householdSelect"><option value="">請選擇</option></select><div class="row" style="margin-top:8px"><button id="btnNewHousehold" type="button">建立新家庭</button><button id="btnJoinHousehold" type="button">加入家庭（邀請碼）</button></div></div><p id="authError" class="notice" hidden></p><button id="btnRecoverDraft" type="button" hidden>下載無法開啟的本機草稿</button></section>
+<section class="card" id="authPanel" aria-live="polite"><h2>家庭同步</h2><p class="notice" id="sessionLabel">確認登入狀態中…</p><div class="row"><button type="button" id="btnGoogleLogin" class="btn-primary" hidden>Google 登入</button><button type="button" id="btnSignOut" class="btn-danger" hidden>登出</button></div><div id="householdControls" hidden><label for="householdSelect">選擇家庭</label><select id="householdSelect"><option value="">請選擇</option></select><div class="row" style="margin-top:8px"><button id="btnNewHousehold" type="button">建立新家庭</button><button id="btnJoinHousehold" type="button">加入家庭（邀請碼）</button></div></div><p id="authError" class="notice" hidden></p><button id="btnRecoverDraft" type="button" hidden>下載無法開啟的本機草稿</button></section>
 <main hidden id="privateMain">
   <section class="view active" id="view-home">
-    <div class="stats">
+    <div class="inventory-title"><h2>我的庫存</h2><button id="quickScan" type="button">掃描條碼</button></div><div class="stats">
       <button type="button" class="stat" id="statCardTotal">
         <b id="statTotal">0</b>商品總數
         <span class="stat-sub" id="statExpiredSub">已過期 0</span></button>
@@ -222,22 +249,22 @@ h2{font-size:17px;margin:4px 0 8px}
 
   <section class="view" id="view-add">
     <div class="card">
-      <h2>掃條碼新增</h2>
+      <h2>掃描商品條碼</h2>
       <div id="scanBox"></div>
       <div class="row" style="margin-top:10px">
-        <button class="btn-yellow grow" id="btnScan">📷 開相機掃條碼</button>
+        <button class="btn-yellow grow" id="btnScan">開啟相機掃描</button>
         <button class="grow" id="btnStopScan" style="display:none">停止掃描</button>
       </div>
       <label for="photoInput">或上傳條碼照片辨識</label>
       <input type="file" id="photoInput" accept="image/*">
-      <label for="barcodeInput">或手動輸入條碼（EAN-13 / UPC）</label>
+      <label for="barcodeInput">或手動輸入條碼（8、12、13 或 14 位）</label>
       <div class="row">
         <input class="grow" id="barcodeInput" inputmode="numeric"
                placeholder="例如 4711258002505">
         <button class="btn-primary" id="btnLookup">查商品</button>
       </div>
-      <p class="notice" id="lookupMsg"></p>
-      <div id="lookupLinks"></div>
+      <p class="notice" id="lookupMsg" role="status"></p>
+      <div id="lookupLinks" aria-live="polite"></div>
     </div>
     <div class="card">
       <h2>沒有條碼的商品</h2>
@@ -524,23 +551,23 @@ h2{font-size:17px;margin:4px 0 8px}
 <nav class="fab-stack" id="privateNav" aria-label="主要功能" hidden>
   <button type="button" class="fab" data-view="settings" title="設定列表" aria-label="設定列表">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>
-  </button>
+  <span>設定</span></button>
   <button type="button" class="fab" data-view="shopping" title="購物清單" aria-label="購物清單">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2l2.4 11h10.4l2-8H6"/></svg>
     <span class="fab-badge" id="shopBadge" style="display:none">0</span>
-  </button>
+  <span>購物清單</span></button>
   <button type="button" class="fab active" data-view="home" title="商品列表" aria-label="商品列表">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.7 7.4 4.2 4 4.2v13.6c3.4 0 6 .5 8 2 2-1.5 4.6-2 8-2V4.2c-3.4 0-6 .5-8 2z"/><path d="M12 6.2v13.6"/></svg>
-  </button>
+  <span>庫存</span></button>
   <button type="button" class="fab fab-add" data-view="add" title="新增商品" aria-label="新增商品">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
+  <span>新增</span></button>
 </nav>
 <div id="toast"></div>
 <script defer src="config.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script defer src="security.js"></script>
-<script defer src="app.js"></script>
+<script defer src="app.js?v=scan3"></script>
 
 </body>
 </html>
