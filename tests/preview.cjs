@@ -3,7 +3,7 @@ const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const get=f=>fs.readFileSync(path.join(__dirname,"..",f),"utf8");
 const html=get("index.html").replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,'<meta http-equiv="Content-Security-Policy" content="default-src \'self\';connect-src \'none\';style-src \'self\' \'unsafe-inline\';img-src \'self\' data: blob:;object-src \'none\';form-action \'none\'">')
   .replace(/<script defer src="(?:config\.js|https:[^"]+)"><\/script>/g,"")
-  .replace("<body>",'<body><div style="background:#214b68;color:white;text-align:center;padding:8px;font-size:14px">V6 離線示範 · 點「新增」試查條碼</div>');
+  .replace("<body>",'<body><div style="background:#214b68;color:white;text-align:center;padding:8px;font-size:14px">V6.1 離線示範 · 點「新增」試查條碼</div>');
 const demo = [
 'ctx={name:"示範家庭",role:"owner"};authUser={};',
 'saveLocal=()=>true;scheduleSync=()=>{};syncNow=async()=>{};setSyncStatus("僅供預覽");',
@@ -23,7 +23,7 @@ if(process.argv.includes("--export")){
   const self=html.replace(/<script defer src="[^"]+"><\/script>/g,"")
     .replace("default-src 'self';connect-src", "default-src 'none';script-src 'unsafe-inline';connect-src")
     .replace("</body>",()=>"<script>"+routes["/security.js"]+"\n</script><script>"+app+"\n</script></body>");
-  fs.writeFileSync("product-tracker-v6-demo.html",self);
+  fs.writeFileSync("product-tracker-v6.1-demo.html",self);
   process.exit(0);
 }
 const port=Number(process.env.PORT||4187);
