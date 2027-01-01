@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.upcitemdb.com https://*.supabase.co https://world.openfoodfacts.org https://world.openproductsfacts.org https://world.openbeautyfacts.org https://commons.wikimedia.org https://zh.wikipedia.org https://api.openverse.org https://api.mymemory.translated.net https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <meta name="theme-color" content="#f7c948">
-<title>商品紀錄與比價</title>
+<title>家庭商品庫</title>
 <style>
 :root{
   --bg:#f4f4f2; --card:#ffffff; --ink:#3d3428; --muted:#8a7a63;
@@ -189,6 +189,56 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 #itemForm,input{scroll-margin-top:96px}.notice{color:#455f78}#authError{color:#972024}
 @media(max-width:620px){.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{padding:10px 12px}.stat b{font-size:23px}#authPanel{width:calc(100% - 24px)}header h1{font-size:17px}header{padding:10px 12px}.toolbar{gap:7px}.toolbar button{font-size:13px;padding:8px;flex:auto}input,select,textarea{font-size:16px}#view-add>.card:first-child{padding:14px}.toolbar input[type=search]{flex-basis:100%}#barcodeInput{width:0;flex:1 1 130px}.grid2{gap:0 9px}}
 .packOpt{display:flex;align-items:center;gap:9px;margin-top:16px;font-weight:650;color:var(--ink)}.packOpt input{width:20px;height:20px;accent-color:#245778}#packStatus:empty,#marketLinks:empty{display:none}#packStatus{font-size:14px;line-height:1.6;color:#244e71;background:#dfebf7;border-radius:12px;padding:10px}#marketLinks{padding:10px 0}#marketLinks summary{cursor:pointer;font-weight:600;margin-bottom:10px}#translatePack{margin:6px 0}#f-image:has(+ #f-imagePreview img){text-overflow:ellipsis}@media(max-width:440px){.inventory-title button{padding:8px;font-size:14px}.inventory-title h2{font-size:18px}}
+
+/* 常用操作優先 */
+summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;font-weight:600}
+#accountOptions{width:100%;min-width:0}
+#authPanel:has(#accountOptions:not([open])){background:transparent;border:0;box-shadow:none;margin-top:6px;padding:4px 2px}
+#familyName{color:var(--muted)}
+#view-home{max-width:1040px;margin:auto}.inventory-title{margin:0 0 12px}.inventory-title h2{font-size:20px}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:12px}
+.stats .stat{padding:10px 4px;text-align:center;border-radius:14px;font-size:14px;box-shadow:none;color:var(--ink)}
+.stats .stat b{display:inline;font-size:17px;font-variant-numeric:tabular-nums;color:#2d5477}
+.stats .stat[aria-pressed=true]{background:#ffe9df;color:#9e3519;border-color:#ffcbb5}.stats .stat[aria-pressed=true] b{color:inherit}
+.searchbar{display:flex;gap:8px;align-items:center;margin:4px 0 10px}.searchbar input{flex:1;min-width:0;background:#fff;min-height:44px}
+.searchbar button{white-space:nowrap;background:#dfeafa;color:#264564;font-size:14px}
+#filterTools{padding:8px 0}#filtersBtn[aria-expanded=true]{background:#27587c;color:#fff}#resetFilters{margin-bottom:10px;font-size:14px}
+#priorityCard{margin-bottom:10px;background:#fff7eb;border-radius:12px;padding:0 12px;color:#814021}
+#statExpiredSub{color:#a12521;margin-left:8px}.fold>summary{padding:10px 0}
+#itemList{gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,365px),1fr))}
+.product-card{display:grid;align-items:center;grid-template-columns:80px minmax(0,1fr) auto;gap:10px 12px;padding:14px}
+.product-card a.product-img{height:80px;margin:0;border-radius:14px;box-shadow:none}
+.product-card h3{height:auto;font-size:17px;margin:0 0 5px}
+.product-card .meta{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.product-card .amt{font-size:20px;font-weight:700;color:#244f74;text-align:right;max-width:96px;overflow-wrap:anywhere}
+.amt small{font-size:13px;font-weight:500;margin-left:3px}
+.product-card .card-actions{grid-column:1/-1;padding:0;gap:6px}
+.product-card .card-actions button{background:#eaf1fb;box-shadow:none;color:#214567;min-height:38px;padding:6px 14px}
+.product-card .badge{padding:4px 7px}
+.captureRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.captureRow button,.captureRow #btnScan{min-height:48px;padding:8px 3px}
+#scanBox{margin:10px 0 0}.inputTop .small{margin:0;line-height:1.6}
+#view-add .card{padding:16px}.fold{border-top:1px solid #dce6f0;margin-top:10px}
+#quickTemplates{padding:12px 0}#entryOptions .row{margin-top:10px}
+#view-add .notice:empty,#view-add .photoThumb:empty,#e-searchMsg:empty{display:none}
+#view-add .notice{font-size:14px;overflow-wrap:anywhere}
+.formHead,.photoThumb{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.photoThumb{justify-content:start;flex-wrap:wrap;margin:8px 0}
+.photoThumb img{object-fit:contain;width:82px;height:82px;border-radius:12px;background:#f0f4fa}
+#btnClearForm{background:transparent;color:var(--muted);font-size:14px;min-height:36px}
+#btnSave{width:100%;margin-top:10px;min-height:48px}
+#itemForm summary{color:#284d72}#itemForm input[type=date]{min-width:0;width:100%;-webkit-appearance:none;min-height:44px}
+#ocrRetry select{flex:1;min-width:125px}#ocrRetry{margin-top:10px}
+.ocrChoice{display:inline-block;white-space:normal;overflow-wrap:anywhere;color:#214567;background:#e6effa;margin:0 6px 6px 0;padding:8px 13px;border-radius:16px;min-height:42px}
+.cand-main,.linkbtn,#lookupLinks{overflow-wrap:anywhere}
+#moreFields .row{margin-top:10px}#f-nameResults .candidate,#e-nameResults .candidate{height:auto}
+@media(max-width:530px){
+.stats .stat{font-size:13px;padding:7px 1px}.stats .stat b{display:block;margin:3px 0 0}
+.product-card{padding:12px;grid-template-columns:66px minmax(0,1fr) auto;gap:9px}
+.product-card a.product-img{height:66px}.product-card .amt{max-width:70px}.product-card .card-actions button{padding:5px 11px}
+.priority-row{flex-wrap:wrap}.priority-row .grow{min-width:95px}
+#view-add .card,#view-add>.card:first-child{padding:13px}.captureRow button{font-size:15px}
+}
 </style>
 </head>
 <body>
@@ -196,29 +246,18 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
   <h1><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5v4"/></svg>家庭商品庫</h1>
   <div class="sub" id="syncStatus">正在確認登入狀態…</div>
 </header>
-<section class="card" id="authPanel" aria-live="polite"><h2>家庭同步</h2><p class="notice" id="sessionLabel">確認登入狀態中…</p><div class="row"><button type="button" id="btnGoogleLogin" class="btn-primary" hidden>Google 登入</button><button type="button" id="btnSignOut" class="btn-danger" hidden>登出</button></div><div id="householdControls" hidden><label for="householdSelect">選擇家庭</label><select id="householdSelect"><option value="">請選擇</option></select><div class="row" style="margin-top:8px"><button id="btnNewHousehold" type="button">建立新家庭</button><button id="btnJoinHousehold" type="button">加入家庭（邀請碼）</button></div></div><p id="authError" class="notice" hidden></p><button id="btnRecoverDraft" type="button" hidden>下載無法開啟的本機草稿</button></section>
+<section class="card" id="authPanel" aria-live="polite"><details open id="accountOptions"><summary id="familyName">家庭同步</summary><p class="notice" id="sessionLabel">確認登入狀態中…</p><div class="row"><button type="button" id="btnGoogleLogin" class="btn-primary" hidden>Google 登入</button><button type="button" id="btnSignOut" class="btn-danger" hidden>登出</button></div><div id="householdControls" hidden><label for="householdSelect">選擇家庭</label><select id="householdSelect"><option value="">請選擇</option></select><div class="row" style="margin-top:8px"><button id="btnNewHousehold" type="button">建立新家庭</button><button id="btnJoinHousehold" type="button">加入家庭（邀請碼）</button></div></div></details><p id="authError" class="notice" hidden></p><button id="btnRecoverDraft" type="button" hidden>下載無法開啟的本機草稿</button></section>
 <main hidden id="privateMain">
   <section class="view active" id="view-home">
-    <div class="inventory-title"><h2>我的庫存</h2><div class="row"><button id="quickPhoto" type="button">拍照建檔</button><button id="quickScan" type="button">掃描條碼</button></div></div><div class="stats">
-      <button type="button" class="stat" id="statCardTotal">
-        <b id="statTotal">0</b>商品總數
-        <span class="stat-sub" id="statExpiredSub">已過期 0</span></button>
-      <button type="button" class="stat warn" id="statCardSoon">
-        <b id="statSoon">0</b><span id="statSoonLabel">30 天內到期</span>
-        <span class="stat-sub">點我只看這些</span></button>
-      <button type="button" class="stat danger" id="statCardLow">
-        <b id="statLow">0</b>低庫存
-        <span class="stat-sub">達到補貨門檻</span></button>
-      <button type="button" class="stat" id="statCardShop">
-        <b id="statShop">0</b>購物清單
-        <span class="stat-sub" id="statShopSub">預估 NT$ 0</span></button>
-    </div>
-    <div class="card" id="priorityCard" style="display:none">
-      <h2>⚠️ 優先處理</h2>
-      <div id="priorityList"></div>
-    </div>
-    <div class="toolbar">
-      <input id="searchInput" type="search" placeholder="搜尋">
+    <div class="inventory-title"><h2>我的庫存</h2><div class="row"><button id="quickPhoto" type="button">拍照</button><button id="quickScan" type="button">掃條碼</button></div></div><div class="stats">
+ <button class="stat" id="statCardTotal">全部 <b id="statTotal">0</b></button>
+ <button class="stat" id="statCardSoon"><span id="statSoonLabel">即將到期</span> <b id="statSoon">0</b></button>
+ <button class="stat" id="statCardLow">低庫存 <b id="statLow">0</b></button>
+ <button class="stat" id="statCardShop"><span id="statShopSub" hidden></span>待買 <b id="statShop">0</b></button>
+</div>
+<details class="fold" id="priorityCard" style="display:none"><summary>優先處理 <span id="statExpiredSub"></span></summary><div id="priorityList"></div></details>
+<div class="searchbar"><input id="searchInput" aria-label="搜尋庫存" type="search" placeholder="搜尋品名、條碼或位置"><button id="filtersBtn" type="button" aria-expanded="false" aria-controls="filterTools">篩選與比價</button></div>
+<div class="toolbar" id="filterTools" hidden>
       <select id="filterCategory" aria-label="類別篩選"></select>
       <select id="filterStatus" aria-label="狀態篩選">
         <option value="">全部狀態</option>
@@ -234,10 +273,11 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
         <option value="qty">依數量（少→多）</option>
       </select>
       <select id="filterLocation" aria-label="存放位置篩選"></select>
-      <button type="button" id="btnBatchPrice">💰 全部查價</button>
+      <button type="button" id="btnBatchPrice">全部查價</button>
       <button type="button" id="btnPriceOverview">比價總覽</button>
       <button type="button" id="btnViewMode">表格檢視</button>
     </div>
+    <button id="resetFilters" type="button" hidden>清除篩選</button>
     <datalist id="categoryList"></datalist>
     <datalist id="locationList">
       <option value="冰箱冷藏"></option><option value="冰箱冷凍"></option>
@@ -249,58 +289,42 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
   </section>
 
   <section class="view" id="view-add">
-    <div class="card">
-      <h2>拍照建檔</h2>
-<div class="row"><button id="takePack" type="button" class="btn-primary grow">拍商品包裝</button><button id="pickPack" type="button">從相簿選取</button></div>
-<input hidden type="file" accept="image/*" capture="environment" id="packCamera"><input hidden type="file" accept="image/*" id="packGallery">
-<label for="packLang">包裝文字語言</label><select id="packLang"><option value="auto">依條碼提示，預設繁中＋英文</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select>
-<label class="packOpt"><input type="checkbox" id="packAuto">照片條碼精確命中時直接新增 1 件</label>
-<p class="notice">拍一件商品，讓品名或條碼清楚入鏡。照片在裝置辨識，儲存時壓縮照片會同步給家庭成員。條碼會查詢外部商品庫。文字辨識結果需確認，已有商品不會自動加量。</p>
-<p role="status" id="packStatus"></p>
-</div><div class="card"><h2>掃描商品條碼</h2>
-      <div id="scanBox"></div>
-      <div class="row" style="margin-top:10px">
-        <button class="btn-yellow grow" id="btnScan">開啟相機掃描</button>
-        <button class="grow" id="btnStopScan" style="display:none">停止掃描</button>
-      </div>
-      <label for="photoInput">或上傳條碼照片辨識</label>
+  <div class="card inputTop">
+    <div class="captureRow">
+      <button type="button" id="takePack" class="btn-primary">拍包裝</button>
+      <button type="button" id="pickPack">選照片</button>
+      <button type="button" id="btnScan" class="btn-yellow">掃條碼</button>
+      <button type="button" id="btnStopScan" style="display:none">停止掃描</button>
+    </div>
+    <input hidden type="file" accept="image/*" capture="environment" id="packCamera"><input hidden type="file" accept="image/*" id="packGallery">
+    <div id="scanBox"></div>
+    <p role="status" id="packStatus"></p>
+    <p class="notice" id="lookupMsg" role="status"></p>
+    <div id="lookupLinks" aria-live="polite"></div>
+    <details class="fold" id="entryOptions">
+      <summary>輸入條碼或調整辨識設定</summary>
+      <label for="packLang">包裝語言</label><select id="packLang"><option value="auto">自動（預設繁中＋英文）</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select><div class="row"><input class="grow" aria-label="商品條碼" id="barcodeInput" inputmode="numeric" placeholder="輸入條碼"><button type="button" class="btn-primary" id="btnLookup">查商品</button></div>
+      <label for="photoInput">只讀取照片中的條碼</label>
       <input type="file" id="photoInput" accept="image/*">
-      <label for="barcodeInput">或手動輸入條碼（8、12、13 或 14 位）</label>
-      <div class="row">
-        <input class="grow" id="barcodeInput" inputmode="numeric"
-               placeholder="例如 4711258002505">
-        <button class="btn-primary" id="btnLookup">查商品</button>
-      </div>
-      <p class="notice" id="lookupMsg" role="status"></p>
-      <div id="marketLinks"></div><div id="lookupLinks" aria-live="polite"></div>
-    </div>
-    <div class="card">
-      <h2>沒有條碼的商品</h2>
-      <p class="notice">散裝、蔬果、自製食品沒有條碼也能紀錄：直接填名稱，
-        可用手機拍商品照片當圖片，查價會用商品名稱搜尋。</p>
+      <label class="packOpt"><input type="checkbox" id="packAuto">照片條碼精確命中時直接新增 1 件</label>
       <div class="row" id="quickTemplates"></div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" class="btn-yellow grow" id="btnManualAdd">
-          ✏️ 手動新增（無條碼）</button>
-      </div>
-    </div>
-    <form class="card" id="itemForm">
-      <h2 id="formTitle">商品資料</h2>
-      <input type="hidden" id="f-id">
-      <div class="grid2">
-        <div><label>商品名稱 *</label><input id="f-name" required placeholder="商品名稱"></div>
-        <div><label>條碼</label><input id="f-barcode" inputmode="numeric"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" class="btn-small" id="f-btnNameSearch">🔍 用名稱搜尋同款</button>
-        <button type="button" class="btn-small" id="f-btnOcr">讀取包裝文字</button>
-        <input type="file" id="f-ocrFile" accept="image/*" hidden>
-      </div>
-      <p class="notice" id="f-searchMsg"></p>
-      <div id="f-nameResults"></div>
-<button type="button" id="translatePack" class="btn-small">品名翻成繁中</button><span class="small"> 只將品名送至 MyMemory</span>
-      <div class="grid2">
-        <div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
+      <button type="button" id="btnManualAdd">手動填寫品名</button>
+    </details>
+    <p class="small">照片在裝置上辨識，儲存後與家人共用。條碼會查詢外部商品庫。</p>
+  </div>
+  <form class="card" id="itemForm">
+    <input type="hidden" id="f-id">
+    <div class="formHead"><h2 id="formTitle">商品資料</h2><button type="button" id="btnClearForm">清空</button></div>
+    <div id="f-imagePreview" class="photoThumb"></div>
+    <label for="f-name">商品名稱</label>
+    <div class="searchbar"><input id="f-name" maxlength="256" required placeholder="直接輸入品名"><button type="button" id="f-btnNameSearch">搜尋同款</button></div>
+    <p id="nameHint" class="small" style="display:none"></p>
+    <p id="f-searchMsg" class="notice" role="status"></p>
+    <div id="f-nameResults"></div>
+    <div id="ocrRetry" class="row" hidden><select id="retryLang" aria-label="重新辨識的語言"><option value="auto">自動（預設繁中＋英文）</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select><button type="button" class="btn-small" id="retryOcr">重新辨識</button></div>
+    <div class="grid2"><div><label for="f-qty">數量</label><input id="f-qty" type="number" min="0" step="1" value="1"></div><div><label for="f-price">單價（元）</label><input id="f-price" type="number" min="0" step="any"></div><div><label for="f-expiry">有效日期</label><input id="f-expiry" type="date"></div><div><label for="f-spec">規格</label><input id="f-spec" placeholder="250g / 12 入"></div></div>
+    <details class="fold" id="moreFields"><summary>條碼、分類、照片與其他資料</summary>
+      <div class="grid2"><div><label for="f-barcode">條碼</label><input id="f-barcode" inputmode="numeric"></div><div><label for="f-store">購買地點</label><input id="f-store" placeholder="全聯"></div><div><label for="f-buyDate">購買日期</label><input id="f-buyDate" type="date"></div><div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
         <div><label>品牌</label><input id="f-brand"></div>
       </div>
       <div class="grid2">
@@ -311,20 +335,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
         <div><label>製造日期</label><input id="f-mfgDate" type="date"></div>
         <div><label>有效期限</label><input id="f-shelfLife" placeholder="例如 12個月"></div>
       </div>
-      <div class="grid2">
-        <div><label>有效日期</label><input id="f-expiry" type="date"></div>
-        <div><label>購買地點</label><input id="f-store" placeholder="全聯"></div>
-      </div>
-      <div class="grid2">
-        <div><label>購買日期</label><input id="f-buyDate" type="date"></div>
-        <div><label>購買單價（NT$／每單位）</label><input id="f-price" type="number" min="0" step="any"></div>
-      </div>
-      <div class="grid2">
-        <div><label>規格</label><input id="f-spec" placeholder="250g / 12 入"></div>
-        <div><label>數量</label><input id="f-qty" type="number" min="0" step="1" value="1"></div>
-      </div>
-      <div class="grid2">
-        <div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
+      <div class="grid2"><div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
           <input id="f-lowStock" type="number" min="0" step="1" placeholder="例如 1"></div>
         <div><label>單位</label>
           <select id="f-unit">
@@ -339,18 +350,16 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
           <input id="f-location" list="locationList" placeholder="冰箱冷藏"></div>
         <div></div>
       </div>
-      <p class="small" id="nameHint" style="display:none;margin:4px 0 0"></p>
-      <label>商品照片（拍照或選相簿，自動壓縮）</label>
-      <input type="file" id="f-photo" accept="image/*">
-      <label>或圖片網址</label><input id="f-image" type="url" placeholder="https://…">
-      <div id="f-imagePreview" style="margin-top:8px"></div>
+      <label for="f-photo">更換照片</label><input type="file" id="f-photo" accept="image/*">
+      <label for="f-imageUrl">圖片網址</label><input id="f-imageUrl" type="url" placeholder="https://…"><input hidden type="text" id="f-image">
+      <div class="row"><button id="f-btnOcr" type="button" class="btn-small">另選照片讀文字</button><input type="file" id="f-ocrFile" accept="image/*" hidden>
+      <button id="translatePack" type="button" class="btn-small">品名翻成繁中</button><span class="small">翻譯時會把品名送至 MyMemory</span></div>
       <label>商品網址</label><input id="f-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="f-note" rows="2"></textarea>
-      <div class="row" style="margin-top:14px">
-        <button type="submit" class="btn-primary grow" id="btnSave">儲存商品</button>
-        <button type="button" id="btnClearForm">清空</button>
-      </div>
-    </form>
+      </details>
+    <button type="submit" class="btn-primary" id="btnSave">儲存商品</button>
+    <div id="marketLinks"></div>
+  </form>
   </section>
 
   <section class="view" id="view-shopping">
@@ -435,10 +444,10 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
       </div>
       <div class="row" style="margin-top:8px">
         <button type="button" class="btn-small" id="e-btnNameSearch">🔍 用名稱搜尋同款</button>
-        <button type="button" class="btn-small" id="e-btnOcr">📷 拍照辨識文字</button>
+        <button type="button" class="btn-small" id="e-btnOcr">讀包裝文字</button>
         <input type="file" id="e-ocrFile" accept="image/*" hidden>
       </div>
-      <p class="notice" id="e-searchMsg"></p>
+      <select id="editLang" aria-label="編輯時的包裝語言"><option value="auto">自動（預設繁中＋英文）</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select><p class="notice" id="e-searchMsg"></p>
       <div id="e-nameResults"></div>
       <div class="grid2">
         <div><label>品項分類</label><input id="e-category" list="categoryList" placeholder="食品"></div>
@@ -482,8 +491,8 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
       </div>
       <label>商品照片（拍照或選相簿，自動壓縮）</label>
       <input type="file" id="e-photo" accept="image/*">
-      <label>或圖片網址</label><input id="e-image" type="url" placeholder="https://…">
-      <div id="e-imagePreview" style="margin-top:8px"></div>
+      <label for="e-imageUrl">圖片網址</label><input id="e-imageUrl" type="url" placeholder="https://…"><input hidden type="text" id="e-image">
+      <div class="photoThumb" id="e-imagePreview" style="margin-top:8px"></div>
       <label>商品網址</label><input id="e-productUrl" type="url" placeholder="點圖片開啟的商品網頁（選填）">
       <label>備註</label><textarea id="e-note" rows="2"></textarea>
       <h2 style="margin-top:16px">庫存批次</h2>
@@ -495,7 +504,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
       </div>
     <div class="row" style="margin-top:16px">
       <button type="submit" class="btn-primary grow">儲存變更</button>
-      <button type="button" id="btnCancelEdit">取消</button>
+      <button type="button" id="deleteItem" class="btn-danger">刪除</button><button type="button" id="btnCancelEdit">取消</button>
     </div>
   </form>
 </dialog>
@@ -576,7 +585,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 <script defer src="config.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script defer src="security.js"></script>
-<script defer src="app.js?v=photo4"></script>
+<script defer src="app.js?v=lite5"></script>
 
 </body>
 </html>
