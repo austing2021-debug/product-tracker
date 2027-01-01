@@ -10,7 +10,7 @@ const TW="4710088435323",IT="8001250219169",US="051000025494";
 const nodes={};
 function node(tag){
   return {tag,id:"",style:{},dataset:{},children:[],value:"",textContent:"",open:false,
-    setAttribute(k,v){this[k]=v},addEventListener(){},scrollIntoView(){},focus(){},
+    setAttribute(k,v){this[k]=v},listeners:{},addEventListener(k,f){this.listeners[k]=f},querySelector(){return null},scrollIntoView(){},focus(){},
     close(){this.open=false},showModal(){this.open=true},reset(){},checkValidity(){return true},
     classList:{toggle(){}},replaceChildren(){this.children=[]},append(...a){this.children.push(...a)}};
 }
@@ -18,9 +18,11 @@ for(const [,id] of html.matchAll(/\bid="([^"]+)"/g)){
   assert(!nodes[id],"duplicate DOM id "+id); nodes[id]=node(id);nodes[id].id=id;
 }
 const $=id=>{assert(nodes[id],"missing "+id);return nodes[id]};
-const document={getElementById:$,querySelectorAll:()=>[],createElement:node,addEventListener(){}};
+const lots={f:[{qty:1}],e:[]};
+function fakeRow(b){return {dataset:{batchId:b.id||"b"},querySelector(sel){let key=sel.match(/data-batch="(\w+)"/)[1];return {value:String(b[key]??"")}}}}
+const document={getElementById:$,querySelectorAll:sel=>sel.includes(".batch-row")?lots[sel.includes("newBatchEditor")?"f":"e"].map(fakeRow):[],createElement:node,addEventListener(){}};
 const noop=()=>{};
-const sandbox={document,window:{TrackerSecurity:sec,addEventListener:noop,scrollTo:noop},navigator:{onLine:false},setInterval:noop,setTimeout:noop,clearTimeout:noop,confirm:()=>true};
+const sandbox={crypto:require('node:crypto').webcrypto,document,window:{TrackerSecurity:sec,addEventListener:noop,scrollTo:noop},navigator:{onLine:false},setInterval:noop,setTimeout:noop,clearTimeout:noop,confirm:()=>true};
 vm.createContext(sandbox);
 const run=js=>vm.runInContext(js,sandbox);
 assert(code.includes("void initAuth();"));
@@ -121,6 +123,21 @@ async function main(){
   reset();let complete;x.fetchOffProduct=async host=>host===localHit.host?new Promise(r=>complete=r):null;
   const pending=x.lookupBarcode(IT);run("ctx={name:'另一家庭'}");complete(localHit);await pending;
   ok(!$("f-name").value&&!$("f-origin").value,"切換家庭後舊查詢不得寫入");
+  ok(!/id="[ef]-(?:mfgDate|unit|expiry)"/.test(html),"移除三個商品層級欄位");
+  for(const p of ["f","e"]){
+    const box=$(p==="e"?"batchEditor":"newBatchEditor"),out=$(p+"-qty");
+    ok(html.includes('<output id="'+p+'-qty"'),p+" 總量僅供讀取");
+    lots[p]=[{qty:2,expiry:"2030-02-02"},{qty:5,expiry:"2032-03-03"}];
+    box.listeners.input();ok(out.value==="7",p+" 兩批加總");
+    lots[p][0].qty=4;box.listeners.change();ok(out.value==="9",p+" 修改數量");
+    box.insertAdjacentHTML=()=>lots[p].push({qty:1});
+    $(p==="e"?"btnAddBatch":"addNewLot").listeners.click();ok(out.value==="10",p+" 新增一批");
+    const remove=()=>box.listeners.click({target:{closest:()=>({closest:()=>({remove:()=>lots[p].shift()})})}});
+    remove();ok(out.value==="6",p+" 刪除一批");
+    out.value="99";const d=x.collectForm(p);
+    ok(d.qty===6&&d.expiry==="2032-03-03"&&!("unit" in d)&&!("mfgDate" in d),p+" 儲存重新加總且保留批次效期");
+    remove();remove();ok(out.value==="0"&&x.collectForm(p).qty===0,p+" 無批次歸零");
+  }
   console.log("Passed: "+n);
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
