@@ -254,6 +254,10 @@ summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;fon
 #editForm #e-barcode{min-width:0}#editForm .searchbar{margin-top:10px}
 @media(max-width:580px){#editForm .batch-row{grid-template-columns:repeat(2,minmax(0,1fr))}.product-card .card-actions button{padding:5px 10px;min-height:40px}.product-card .amt{font-size:18px}.product-card a.product-img{align-self:start}}
 @media(max-width:345px){.product-card .card-actions{grid-column:1/-1}.product-card a.product-img{grid-row:1}}
+.stockSum{margin:16px 0 10px;padding:9px 14px;background:#e8f1fb;border-radius:14px;display:flex;align-items:center;justify-content:space-between;font-size:14px;color:#244f74}
+.stockSum output{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+#itemForm .batch-row{grid-template-columns:1fr .6fr 1fr auto;gap:6px;align-items:end;margin-bottom:8px}
+@media(max-width:580px){#itemForm .batch-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -339,33 +343,26 @@ summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;fon
     <p id="f-searchMsg" class="notice" role="status"></p>
     <div id="f-nameResults"></div>
     <div id="ocrRetry" class="row" hidden><select id="retryLang" aria-label="重新辨識的語言"><option value="auto">自動（預設繁中＋英文）</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select><button type="button" class="btn-small" id="retryOcr">重新辨識</button></div>
-    <div class="grid2"><div><label for="f-qty">數量</label><input id="f-qty" type="number" min="0" step="1" value="1"></div><div><label for="f-price">單價（元）</label><input id="f-price" type="number" min="0" step="any"></div><div><label for="f-expiry">有效日期</label><input id="f-expiry" type="date"></div><div><label for="f-spec">規格</label><input id="f-spec" placeholder="250g / 12 入"></div></div>
+    <div class="grid2"><div><label for="f-price">單價（元）</label><input id="f-price" type="number" min="0" step="any"></div><div><label for="f-spec">規格</label><input id="f-spec" placeholder="250g / 12 入"></div></div>
+    <div class="stockSum"><span>數量（由批次計算）</span><output id="f-qty" aria-label="批次總數量" aria-live="polite">0</output></div>
+    <div class="formHead"><h2>庫存批次</h2><button type="button" id="addNewLot" class="btn-small">＋ 新增批次</button></div>
+    <div id="newBatchEditor"></div>
     <details class="fold" id="moreFields"><summary>分類、照片與其他資料</summary>
-      <div class="grid2"><div><label for="f-store">購買地點</label><input id="f-store" placeholder="全聯"></div><div><label for="f-buyDate">購買日期</label><input id="f-buyDate" type="date"></div><div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
+      <div class="grid2"><div><label for="f-store">購買地點</label><input id="f-store" placeholder="全聯"></div><div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
         <div><label>品牌</label><input id="f-brand"></div>
-      </div>
-      <div class="grid2">
+      
         <div><label>製造廠商</label><input id="f-manufacturer"></div>
         <div><label>產地</label><input id="f-origin" placeholder="未確認可留白"></div>
-      </div>
-      <div class="grid2">
-        <div><label>製造日期</label><input id="f-mfgDate" type="date"></div>
+      
+        
         <div><label>保存期限</label><input id="f-shelfLife" placeholder="例如 12個月"></div>
-      </div>
-      <div class="grid2"><div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
+      <div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
           <input id="f-lowStock" type="number" min="0" step="1" placeholder="例如 1"></div>
-        <div><label>單位</label>
-          <select id="f-unit">
-            <option value="">件</option><option>瓶</option><option>包</option>
-            <option>盒</option><option>罐</option><option>捲</option>
-            <option>袋</option><option>支</option><option>條</option>
-            <option>組</option>
-          </select></div>
-      </div>
-      <div class="grid2">
+        
+      
         <div><label>存放位置</label>
           <input id="f-location" list="locationList" placeholder="冰箱冷藏"></div>
-        <div></div>
+        
       </div>
       <label for="f-photo">更換照片</label><input type="file" id="f-photo" accept="image/*">
       <label for="f-imageUrl">圖片網址</label><input id="f-imageUrl" type="url" placeholder="https://…"><input hidden type="text" id="f-image">
@@ -460,6 +457,7 @@ summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;fon
       </div>
       <select id="editLang" aria-label="編輯時的包裝語言"><option value="auto">自動（預設繁中＋英文）</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select></details>
     <p class="notice" id="e-searchMsg"></p><div id="e-nameResults"></div>
+    <div class="stockSum"><span>數量（由批次計算）</span><output id="e-qty" aria-label="批次總數量" aria-live="polite">0</output></div>
     <div class="formHead"><h2>庫存批次</h2><button type="button" class="btn-small" id="btnAddBatch">＋ 新增批次</button></div>
     <div id="batchEditor"></div>
     <details class="fold" id="editMore"><summary>規格、價格、照片與其他資料</summary>      <div class="grid2">
@@ -469,27 +467,21 @@ summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;fon
         <div><label>製造廠商</label><input id="e-manufacturer"></div>
         <div><label>產地</label><input id="e-origin" placeholder="未確認可留白"></div>
       
-        <div><label>製造日期</label><input id="e-mfgDate" type="date"></div>
+        
         <div><label>保存期限</label><input id="e-shelfLife" placeholder="例如 12個月"></div>
       
-        <input id="e-expiry" hidden readonly type="date">
+        
         <div><label>購買地點</label><input id="e-store" placeholder="全聯"></div>
       
         <div><label>購買日期（原始紀錄）</label><input id="e-buyDate" type="date"></div>
-        <div><label>購買單價（NT$／每單位）</label><input id="e-price" type="number" min="0" step="any"></div>
+        <div><label>單價（元）</label><input id="e-price" type="number" min="0" step="any"></div>
       
         <div><label>規格</label><input id="e-spec" placeholder="250g / 12 入"></div>
-        <input id="e-qty" hidden readonly type="number" min="0" step="1" value="1">
+        
       
         <div><label>低庫存門檻（數量 ≤ 此值提醒補貨，留空不提醒）</label>
           <input id="e-lowStock" type="number" min="0" step="1" placeholder="例如 1"></div>
-        <div><label>單位</label>
-          <select id="e-unit">
-            <option value="">件</option><option>瓶</option><option>包</option>
-            <option>盒</option><option>罐</option><option>捲</option>
-            <option>袋</option><option>支</option><option>條</option>
-            <option>組</option>
-          </select></div>
+        
       
         <div><label>存放位置</label>
           <input id="e-location" list="locationList" placeholder="冰箱冷藏"></div>
@@ -585,7 +577,7 @@ summary{cursor:pointer;overflow-wrap:anywhere;line-height:1.6;font-size:14px;fon
 <script defer src="config.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script defer src="security.js"></script>
-<script defer src="app.js?v=tw6"></script>
+<script defer src="app.js?v=tw61"></script>
 
 </body>
 </html>
