@@ -493,13 +493,13 @@ function saveItem(data, id){
   if (id) {
     const item = state.items.find(i => i.id === id);
     if (!item) return false;
-    if (data.barcode!==item.barcode && data.barcode && state.items.some(i=>i.id!==id&&i.barcode===data.barcode)){toast("此條碼已有其他商品，請編輯原商品批次");return false;}
+    if (data.barcode!==item.barcode && data.barcode && state.items.some(i=>i.id!==id&&codeKey(i.barcode)===codeKey(data.barcode))){toast("此條碼已有其他商品，請編輯原商品批次");return false;}
     const priceBasis=String(data.price)===String(item.price)?(item.priceBasis||"unknown"):"unit";
     Object.assign(item, data, {priceBasis}); syncDerived(item);
     toast("已更新商品");
   } else {
     if (data.barcode) {
-      const dup = state.items.find(i => i.barcode === data.barcode);
+      const dup = state.items.find(i => codeKey(i.barcode)===codeKey(data.barcode));
       if (dup){toast("此條碼已存在，請在原商品增加批次");openEditDialog(dup);return false;}
     } else {
       const dup = state.items.find(i =>
@@ -666,7 +666,7 @@ $("quickTemplates").addEventListener("click", e => {
   $("itemForm").scrollIntoView({ behavior: "smooth" });
 });
 $("btnManualAdd").addEventListener("click", () => {
-  clearForm();
+  lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent="";clearForm();
   $("f-name").focus();
   $("itemForm").scrollIntoView({ behavior: "smooth" });
 });
@@ -1311,6 +1311,7 @@ async function runOcr(prefix, file){
   const c=ctx;
   const msg = $(prefix + "-searchMsg");
   const box = $(prefix + "-nameResults");
+  msg.scrollIntoView({block:"center"});
   msg.textContent = "載入文字辨識中…（第一次較久，之後會快取）";
   try {
     await loadTesseract();
@@ -1395,15 +1396,54 @@ const OFF_FIELDS = "product_name,product_name_zh,product_name_zh-TW," +
   "origins,origins_zh,manufacturing_places,manufacturing_places_zh," +
   "countries,countries_zh,manufacturer,manufacturers," +
   "categories_tags,labels_tags,ingredients_text_en,ingredients_text";
-async function fetchOffProduct(host, barcode){
-  try {
-    const res = await fetchWithTimeout("https://" + host + "/api/v2/product/" +
-      encodeURIComponent(barcode) + ".json?lc=zh&fields=" + OFF_FIELDS);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return (data && data.status === 1 && data.product)
-      ? { host, product: data.product } : null;
-  } catch(e) { return null; }
+function digitsOf(value){
+  return String(value??"").normalize("NFKC").replace(/[\s-]/g,"");
+}
+function validCode(s){
+  return /^(?:\d{8}|\d{12,14})$/.test(s)&&!/^0+$/.test(s)&&[...s].reverse().reduce((sum,n,i)=>sum+Number(n)*(i%2?3:1),0)%10===0;
+}
+function expandUPC(s){
+  if(!/^[01]\d{7}$/.test(s))return "";
+  const [n,a,b,c,d,e,f,z]=s;
+  const full=n+(f<3?a+b+f+"0000"+c+d+e:f==="3"?a+b+c+"00000"+d+e:f==="4"?a+b+c+d+"00000"+e:a+b+c+d+e+"0000"+f)+z;
+  return validCode(full)?full:"";
+}
+function scannedCode(value,format){
+  const s=digitsOf(value);
+  if(/upc_?e$/i.test(format||"")&&s.length===8)return expandUPC(s);
+  return validCode(s)?s:(!format?expandUPC(s):"");
+}
+function codeKey(value){
+  const s=digitsOf(value);
+  return validCode(s)?s.padStart(14,"0"):s;
+}
+function queryCode(s){
+  const k=codeKey(s);
+  return k.startsWith("000000")?k.slice(6):k.startsWith("0")?k.slice(1):k;
+}
+async function nativeReader(){
+  try{
+    const formats=await BarcodeDetector.getSupportedFormats();
+    const wanted=["ean_13","ean_8","upc_a","upc_e","itf"].filter(x=>formats.includes(x));
+    return wanted.includes("ean_13")?new BarcodeDetector({formats:wanted}):null;
+  }catch{return null}
+}
+function fallbackReader(id){
+  const f=window.Html5QrcodeSupportedFormats;
+  if(!f)return new Html5Qrcode(id);
+  return new Html5Qrcode(id,{formatsToSupport:[f.EAN_13,f.EAN_8,f.UPC_A,f.UPC_E,f.ITF],useBarCodeDetectorIfSupported:false,verbose:false});
+}
+let lookupId=0;
+async function fetchOffProduct(host, barcode,report){
+  try{
+    const res=await fetchWithTimeout("https://"+host+"/api/v2/product/"+barcode+".json?lc=zh&fields=code,product_name_zh_tw,product_name_zh_Hant,"+OFF_FIELDS,5200);
+    if(res.status===404)return null;
+    if(!res.ok)throw Error();
+    const data=await res.json(),p=data.product;
+    if(Number(data.status)===0)return null;
+    if(!p||Number(data.status)!==1||((p.code||data.code)&&codeKey(p.code||data.code)!==codeKey(barcode)))throw Error();
+    return {host,product:p};
+  }catch{report.errors++;return null}
 }
 // 資料庫沒圖時，用品牌+品名在 Open Food Facts 搜尋同系列商品圖片
 async function searchOffImage(queries, brand){
@@ -1522,18 +1562,16 @@ function descriptorName(brand, origin, spec, hits){
     (flavor ? flavor[1] : "") + sugarFree + (type ? type[1] : "") +
     (spec ? spec.replace(/\s+/g, "") : "");
 }
-async function fetchProductByBarcode(barcode){
-  const hits = (await Promise.all([
-    fetchOffProduct("world.openfoodfacts.org", barcode),
-    fetchOffProduct("world.openproductsfacts.org", barcode),
-    fetchOffProduct("world.openbeautyfacts.org", barcode)
-  ])).filter(Boolean);
-  if (!hits.length){const known=KNOWN_PRODUCTS[barcode];return known?{barcode,name:known.name,brand:known.brand,image:known.image||"",productUrl:known.productUrl||"",category:"食品",qty:1}:null;}
+async function fetchProductByBarcode(input,report={errors:0}){
+  const barcode=queryCode(input), knownLocal=KNOWN_PRODUCTS[barcode];
+  if(knownLocal)return {...knownLocal,barcode:input,category:"食品",qty:1};
+  const hits=(await Promise.all(["world.openfoodfacts.org","world.openproductsfacts.org","world.openbeautyfacts.org"].map(host=>fetchOffProduct(host,barcode,report)))).filter(Boolean);
+  if(!hits.length)return null;
   const pick = fn => {
     for (const h of hits) { const v = fn(h.product); if (v) return v; }
     return "";
   };
-  const zhName = pick(x => x["product_name_zh-TW"] || x.product_name_zh ||
+  const zhName = pick(x => x["product_name_zh-TW"] || x.product_name_zh_tw || x.product_name_zh_Hant || x.product_name_zh ||
                            x.generic_name_zh);
   const enName = pick(x => x.product_name_en || x.generic_name_en);
   const origName = pick(x => x.product_name || x.generic_name);
@@ -1568,21 +1606,7 @@ async function fetchProductByBarcode(barcode){
       !name.startsWith(brand)) {
     name = brand + name;
   }
-  let image = normalizeImageUrl(pick(x => x.image_front_url || x.image_url ||
-                                          x.image_front_small_url));
-  if (!image && knownEarly && knownEarly.image) image = knownEarly.image;
-  if (!image) {
-    const foundImages = await Promise.all([
-      searchOffImage(
-        [rawBrand + " " + (enName || origName), brand + " " + name],
-        rawBrand),
-      searchWikimediaImage([brand + " " + name]),
-      searchOpenverseImage(
-        (rawBrand + " " + (enName || name)).trim(),
-        [rawBrand, enName, name])
-    ]);
-    image = foundImages.find(Boolean) || "";
-  }
+  let image = normalizeImageUrl(pick(x => x.image_front_url || x.image_url || x.image_front_small_url));
   const first = hits[0];
   const known = KNOWN_PRODUCTS[barcode];
   let productUrl = "https://" + first.host + "/product/" +
@@ -1609,56 +1633,72 @@ async function fetchProductByBarcode(barcode){
     productUrl
   };
 }
-async function lookupBarcode(barcode){
-  const c=ctx;
-  barcode = String(barcode || "").replace(/\D/g, "");
-  const msg = $("lookupMsg"), links = $("lookupLinks");
-  links.innerHTML = "";
-  if (!barcode) { msg.textContent = "請先輸入或掃描條碼。"; return; }
-  if (![8,12,13,14].includes(barcode.length)){msg.textContent="請輸入 EAN / UPC 條碼（8、12、13 或14位）";return;}
+async function lookupBarcode(value){
+  const c=ctx, id=++lookupId;
   if(!c)return;
-  $("barcodeInput").value = barcode;
-  $("f-barcode").value = barcode;
-  const existing = state.items.find(i => i.barcode === barcode);
-  if (existing) {
-    msg.textContent = "這個條碼已有紀錄「" + existing.name + "」，已開啟編輯視窗。";
-    openEditDialog(existing);
-    return;
+  const msg=$("lookupMsg"),links=$("lookupLinks");
+  links.replaceChildren();
+  const raw=digitsOf(value), barcode=scannedCode(raw);
+  const existing=raw&&state.items.find(i=>digitsOf(i.barcode)===raw||(barcode&&codeKey(i.barcode)===codeKey(barcode)));
+  if(existing){
+    msg.textContent="已在家庭庫存找到「"+existing.name+"」，可直接增加批次。";
+    openEditDialog(existing);return;
   }
-  msg.textContent = "查詢中…（Open Food Facts）";
-  const found = await fetchProductByBarcode(barcode);
-  if(ctx!==c)return;
-  if (found) {
-    fillForm(found);
-    if (found.translated) {
-      const hint = $("nameHint");
-      hint.textContent = "名稱為自動翻譯（原文：" + found.enName + "），可修改。";
-      hint.style.display = "";
-    }
-    msg.textContent = "查到商品資料，已帶入下方表單，請確認後儲存。";
-  } else {
-    clearForm();
-    $("f-barcode").value = barcode;
-    msg.textContent = "公開資料庫查不到這個條碼（台灣商品常見），請手動填名稱，" +
-      "或用下方連結搜尋後再填。";
-    links.innerHTML =
-      '<a class="linkbtn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
-        encodeURIComponent(barcode) + '">用條碼 Google 搜尋 ↗</a>' +
-      '<a class="linkbtn" target="_blank" rel="noopener" href="https://feebee.com.tw/s/?q=' +
-        encodeURIComponent(barcode) + '">飛比搜條碼 ↗</a>';
+  if(!barcode){
+    msg.textContent=raw?"條碼長度或檢查碼不符，請核對包裝數字或重新掃描。":"請先輸入或掃描條碼。";return;
   }
-  $("f-name").focus();
+  if(($("f-name").value.trim()||$("f-image").value||($("f-barcode").value&&codeKey($("f-barcode").value)!==codeKey(barcode)))&&!confirm("重新查詢會清空尚未儲存的商品表單，繼續嗎？")){msg.textContent="已保留原表單。";return}
+  clearForm();
+  $("f-nameResults").replaceChildren();$("f-searchMsg").textContent="";
+  $("barcodeInput").value=$("f-barcode").value=barcode;
+  const current=()=>ctx===c&&lookupId===id&&$("f-barcode").value===barcode;
+  const report={errors:0};
+  msg.textContent="已讀取 "+barcode+"，正在查詢食品、美妝與日用品…";
+  let found;
+  try{found=await fetchProductByBarcode(barcode,report)}catch{report.errors++}
+  if(!current())return;
+  if(found){
+    fillForm({...found,barcode});
+    msg.textContent="已帶入「"+found.name+"」，請核對品名、規格和數量後儲存。";
+    if(found.translated){$("nameHint").textContent="自動翻譯，原名 "+found.enName;$("nameHint").style.display=""}
+    $("itemForm").scrollIntoView({block:"start"});return;
+  }
+  msg.textContent=(report.errors?"部分公開資料庫無法連線或暫時限流。":"公開資料庫沒有可用品名。")+"已保留條碼，儲存後下次可直接辨識。";
+  const action=(label,fn)=>{
+    const b=document.createElement("button");b.type="button";b.textContent=label;
+    b.onclick=()=>{if(current())fn();else msg.textContent="表單已變更，請重新查詢。"};links.append(b);return b;
+  };
+  action("拍包裝辨識品名",()=>$("f-btnOcr").click());
+  action("自行填寫品名",()=>$("f-name").focus());
+  action("再查一次",()=>lookupBarcode(barcode));
+  for(const [name,url] of [["Google 搜尋","https://www.google.com/search?q="],["飛比搜尋","https://feebee.com.tw/s/?q="]]){
+    const a=document.createElement("a");a.className="linkbtn";a.href=url+barcode;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name+" ↗";links.append(a);
+  }
+  const status=document.createElement("p");links.append(status);status.textContent="正在比對台灣通路…";
+  try{
+    const rows=await fetchFeebeePrices([...new Set([barcode,queryCode(barcode)])]);
+    if(!current())return;
+    const names=[...new Set(rows.map(r=>r.title.trim()).filter(Boolean))].slice(0,4);
+    status.textContent=names.length?"飛比候選品名，請確認包裝與容量後點選填入":"通路未提供候選品名，請拍包裝或自行填寫。";
+    for(const name of names)action(name,()=>{$("f-name").value=name;$("f-name").focus()});
+  }catch{if(current())status.textContent="台灣通路查詢暫時無法使用，可直接拍包裝或填寫。"}
 }
+$("itemForm").addEventListener("input",()=>{lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent="編輯中，儲存後即可從家庭庫存查找。"});
+$("barcodeInput").addEventListener("input",()=>{lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent=""});
+
 $("btnEditSearch").addEventListener("click", async () => {
   const c=ctx;
   const msg = $("editSearchMsg");
-  const barcode = $("e-barcode").value.replace(/\D/g, "");
+  const raw=digitsOf($("e-barcode").value), barcode=scannedCode(raw);
+  if(raw&&!barcode){msg.textContent="請核對條碼位數與檢查碼。";return}
   if (!barcode) { searchByName("e"); return; }
   const btn = $("btnEditSearch");
   btn.disabled = true; btn.textContent = "搜尋中…";
   msg.textContent = "用條碼 " + barcode + " 查詢網路資料中…";
   try {
-    const found = await fetchProductByBarcode(barcode);
+    const report={errors:0},found=await fetchProductByBarcode(barcode,report);
+    if(!$("editDialog").open||digitsOf($("e-barcode").value)!==raw)return;
+    if(!found&&report.errors){msg.textContent="部分商品庫未能連線，請稍後重試或拍照辨識品名。";return}
     if(ctx!==c)return;
     if (!found) {
       msg.innerHTML = "公開資料庫查不到這個條碼的其他資料，可用 " +
@@ -1748,15 +1788,13 @@ async function startScan(){
   $("btnScan").style.display = "none";
   $("btnStopScan").style.display = "";
   scanning = true;
+    lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent="將整排條碼置於畫面中央，左右留白，避免反光。";
   try {
-    if ("BarcodeDetector" in window) {
-      const formats = await BarcodeDetector.getSupportedFormats()
-        .catch(() => ["ean_13", "ean_8", "upc_a", "upc_e"]);
-      const wanted = ["ean_13","ean_8","upc_a","upc_e"]
-        .filter(f => formats.includes(f));
-      const detector = new BarcodeDetector({ formats: wanted.length ? wanted : undefined });
+    const detector=await nativeReader();
+    if(ctx!==c||scanEpoch!==epoch)return;
+    if (detector) {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" }, audio: false
+        video: { facingMode: {ideal:"environment"},width:{ideal:1600},height:{ideal:900} }, audio: false
       });
       if(ctx!==c||scanEpoch!==epoch){stream.getTracks().forEach(t=>t.stop());return;}scanStream=stream;
       box.innerHTML = '<video id="scanVideo" playsinline muted></video>';
@@ -1767,7 +1805,8 @@ async function startScan(){
         if (!scanning||ctx!==c||scanEpoch!==epoch) return;
         try {
           const codes = await detector.detect(video);
-          if (ctx===c&&scanEpoch===epoch&&codes.length&&codes[0].rawValue) { onBarcodeFound(codes[0].rawValue); return; }
+          const code=codes.map(x=>scannedCode(x.rawValue,x.format)).find(Boolean);
+          if (ctx===c&&scanEpoch===epoch&&code) { onBarcodeFound(code); return; }
         } catch(e) { /* 單幀辨識失敗，繼續下一幀 */ }
         scanRAF = requestAnimationFrame(tick);
       };
@@ -1776,15 +1815,18 @@ async function startScan(){
       await loadHtml5Qrcode();
       if(ctx!==c||scanEpoch!==epoch)return;
       box.innerHTML = '<div id="html5qr"></div>';
-      html5Qr = new Html5Qrcode("html5qr");
-      await html5Qr.start(
+      html5Qr = fallbackReader("html5qr");
+      const reader=html5Qr;
+      await reader.start(
         { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 280, height: 140 } },
-        decoded => {if(ctx===c&&scanEpoch===epoch)onBarcodeFound(decoded);},
+        { fps: 10 },
+        (decoded,result) => {const code=scannedCode(decoded,result?.result?.format?.formatName);if(code&&ctx===c&&scanEpoch===epoch)onBarcodeFound(code);},
         () => {}
       );
+      if(epoch!==scanEpoch||ctx!==c)try{await reader.stop()}catch{}
     }
   } catch(e) {
+    if(epoch!==scanEpoch||ctx!==c)return;
     stopScan();
     $("lookupMsg").textContent =
       "無法開啟相機（" + (e && e.message ? e.message : e) +
@@ -1798,44 +1840,46 @@ function stopScan(){
   if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
   if (html5Qr) {
     const q = html5Qr; html5Qr = null;
-    q.stop().catch(() => {}).finally(() => { try { q.clear(); } catch(e) {} });
+    Promise.resolve().then(()=>q.stop()).catch(() => {}).finally(() => { try { q.clear(); } catch(e) {} });
   }
   $("scanBox").style.display = "none";
   $("scanBox").innerHTML = "";
   $("btnScan").style.display = "";
   $("btnStopScan").style.display = "none";
 }
+$("quickScan")?.addEventListener("click",()=>{switchView("add");startScan()});
 $("btnScan").addEventListener("click", startScan);
 $("btnStopScan").addEventListener("click", stopScan);
 $("photoInput").addEventListener("change", async e => {
   const c=ctx;
   const file = e.target.files[0];
-  if (!file) return;
+  if (!file||!c) return;
+  stopScan();const photoEpoch=++lookupId;
   $("lookupMsg").textContent = "辨識照片中…";
   try {
     let code = null;
-    if ("BarcodeDetector" in window) {
-      const bitmap = await createImageBitmap(file);
-      const detector = new BarcodeDetector({
-        formats: ["ean_13","ean_8","upc_a","upc_e"]
-      });
-      const codes = await detector.detect(bitmap);
-      if (codes.length) code = codes[0].rawValue;
-    }
+    const detector=await nativeReader();
+    if(detector)try{
+      const bitmap=await createImageBitmap(file);
+      try{code=(await detector.detect(bitmap)).map(x=>scannedCode(x.rawValue,x.format)).find(Boolean)}
+      finally{bitmap.close()}
+    }catch{}
     if (!code) {
       await loadHtml5Qrcode();
       const tmp = document.createElement("div");
       tmp.id = "html5qr-file"; tmp.style.display = "none";
       document.body.appendChild(tmp);
       try {
-        code = await new Html5Qrcode("html5qr-file").scanFile(file, false);
+        const reader=fallbackReader("html5qr-file");
+        const result=reader.scanFileV2?await reader.scanFileV2(file,false):{decodedText:await reader.scanFile(file,false)};
+        code=scannedCode(result.decodedText,result.result?.format?.formatName);
       } finally { tmp.remove(); }
     }
-    if(ctx!==c)return;
+    if(ctx!==c||photoEpoch!==lookupId)return;
     if (code) onBarcodeFound(code);
     else $("lookupMsg").textContent = "照片裡辨識不到條碼，請換一張更清楚、條碼佔畫面較大的照片，或手動輸入。";
   } catch(err) {
-    $("lookupMsg").textContent = "照片辨識失敗，請手動輸入條碼。";
+    if(ctx===c&&photoEpoch===lookupId)$("lookupMsg").textContent="未讀到有效商品條碼，請拍清楚整排黑白線與兩側留白，或輸入下方數字。";
   } finally {
     e.target.value = "";
   }
@@ -1874,7 +1918,7 @@ function switchView(name){
     v.classList.toggle("active", v.id === "view-" + name));
   document.querySelectorAll(".fab-stack button").forEach(b =>
     b.classList.toggle("active", b.dataset.view === name));
-  if (name !== "add") stopScan();
+  if (name !== "add") {stopScan();lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent=""}
   window.scrollTo({ top: 0 });
 }
 document.querySelectorAll(".fab-stack button").forEach(b =>
