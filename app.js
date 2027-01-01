@@ -75,7 +75,7 @@ function updateUi(){
 function lockPrivate(){
  selectionRun++;clearTimeout(syncTimer);ctx=null;state=SEC.EMPTY();editCount++;syncing=false;syncError="";setConflict(false);
  for(const d of document.querySelectorAll("dialog[open]"))d.close();
- $("packAuto").checked=false;$("filterTools").hidden=true;$("filtersBtn").setAttribute("aria-expanded","false");$("priorityCard").open=false;stopScan();clearForm();$("editForm").reset();$("shopForm").reset();$("barcodeInput").value="";$("lookupMsg").textContent="";$("lookupLinks").textContent="";$("searchInput").value="";$("filterStatus").value="";$("p-price").value="";$("p-source").value="";$("p-url").value="";switchView("home");
+ $("packAuto").checked=false;$("filterTools").hidden=true;$("filtersBtn").setAttribute("aria-expanded","false");$("priorityCard").open=false;stopScan();clearForm();$("editForm").reset();$("shopForm").reset();$("lookupMsg").textContent="";$("lookupLinks").textContent="";$("searchInput").value="";$("filterStatus").value="";$("p-price").value="";$("p-source").value="";$("p-url").value="";switchView("home");
  $("priceHistory").textContent="";$("autoPriceResults").textContent="";$("batchResults").textContent="";$("overviewList").textContent="";$("batchEditor").textContent="";
  for(const p of ["e","f"]){$(p+"-nameResults").textContent="";$(p+"-imagePreview").textContent="";$(p+"-searchMsg").textContent="";}
  $("inviteResult").textContent="";$("inviteResult").hidden=true;$("memberList").replaceChildren();$("memberActions").hidden=true;$("btnRecoverDraft").hidden=true;recoverDraft=null;
@@ -356,7 +356,7 @@ function visibleItems(){
 function productPageUrl(item){
   const checked=safeLink(item.productUrl); if(checked)return checked;
   if (item.barcode)
-    return "https://world.openfoodfacts.org/product/" +
+    return "https://feebee.com.tw/s/?q=" +
       encodeURIComponent(item.barcode);
   return "https://www.google.com/search?q=" +
     encodeURIComponent(item.name || "");
@@ -408,11 +408,9 @@ function renderList(){
         '" target="_blank" rel="noopener" title="開啟商品網頁" ' +
         'aria-label="開啟「' + esc(i.name) + '」商品網頁">' + img + '</a>' +
       '<div><h3 title="' + esc(i.name) + '">' + esc(i.name) + '</h3>' +
-      '<div class="meta">'+esc([i.spec||i.brand,i.location,nearestExpiry(i)?nearestExpiry(i)+" 到期":""].filter(Boolean).join(" · "))+'</div></div>'+
+      cardFacts(i)+'</div>'+
       '<div class="amt">'+esc(totalQty(i))+'<small>'+esc(i.unit||"件")+'</small></div>'+
       '<div class="card-actions">' +
-        expiryBadge(i) +
-        (isLow(i) ? '<span class="badge danger">低庫存</span>' : "") +
         '<span class="grow"></span>' +
         '<button data-act="shop" data-id="' + esc(i.id) + '">補貨</button>' +
         '<button data-act="price" data-id="' + esc(i.id) + '">查價</button>' +
@@ -543,10 +541,10 @@ function saveItem(data, id){
 $("itemForm").addEventListener("submit", e => {
   e.preventDefault();
   if (!saveItem(collectForm("f"), $("f-id").value)) return;
-  $("barcodeInput").value="";clearForm();
+  clearForm();
   switchView("home");
 });
-$("btnClearForm").addEventListener("click",()=>{lookupId++;clearForm();$("barcodeInput").value="";$("lookupMsg").textContent="";$("lookupLinks").replaceChildren()});
+$("btnClearForm").addEventListener("click",()=>{lookupId++;clearForm();$("lookupMsg").textContent="";$("lookupLinks").replaceChildren()});
 function batchRowHtml(b){
   return '<div class="grid2 batch-row" data-batch-id="' + esc(b.id||uid()) + '" style="align-items:end">' +
     '<div><label>批次日期</label><input type="date" data-batch="date" value="' +
@@ -590,11 +588,13 @@ function refreshBatchDerived(){const b=collectBatches();$("e-qty").value=SEC.tot
 $("batchEditor").addEventListener("input", refreshBatchDerived);
 
 $("btnAddBatch").addEventListener("click",refreshBatchDerived);
+$("editForm").addEventListener("invalid",e=>{const d=e.target.closest("details");if(d)d.open=true},true);
 function openEditDialog(item){
   invalidateReads("e");$("e-searchMsg").textContent="";$("e-nameResults").replaceChildren();
   fillForm(item, "e");
   renderBatchEditor(item); refreshBatchDerived();
-  $("editTitle").textContent = "編輯商品資料卡：" + item.name;
+  $("editTitle").textContent="編輯商品";
+  $("editMore").open=false;$("editTools").open=false;
   $("editSearchMsg").textContent = "";
   const dlg = $("editDialog");
   if (!dlg.open) dlg.showModal();
@@ -991,13 +991,13 @@ function scoreOffer(item, title){
   });
   return score;
 }
-async function fetchFeebeePrices(queries){
+async function fetchFeebeePrices(queries,timeout=20000){
   if(!ctx||!authClient)throw new Error("尚未登入家庭");
   const c=ctx;
   const {data,error}=await authClient.auth.getSession();
   const token=data?.session?.access_token;
   if(error||!token||ctx!==c||data.session.user.id!==c.userId)throw new Error("登入已失效");
-  const res=await fetchWithTimeout(CFG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/"+(CFG.PRICE_FUNCTION||"product-price-v2"),20000,{method:"POST",headers:{"Content-Type":"application/json","apikey":CFG.SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+token},body:JSON.stringify({queries,household_id:c.householdId})});
+  const res=await fetchWithTimeout(CFG.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/"+(CFG.PRICE_FUNCTION||"product-price-v2"),timeout,{method:"POST",headers:{"Content-Type":"application/json","apikey":CFG.SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+token},body:JSON.stringify({queries,household_id:c.householdId})});
   if(!res.ok||ctx!==c)throw new Error("price proxy "+res.status);
   const payload=await res.json();
   return (Array.isArray(payload?.offers)?payload.offers:[]).map(o=>({source:String(o.source||"飛比比價").slice(0,256),title:String(o.title||"").slice(0,500),price:Number(o.price)||0,url:safeLink(o.url)})).filter(o=>o.price>0&&o.title&&o.url);
@@ -1015,7 +1015,7 @@ async function autoPriceCheck(item){
     if (seen.has(key)) return;
     seen.add(key);
     const score = scoreOffer(item, o.title);
-    if (score < 3) return;
+    if (score < 3||conflicts(spec,x.quantity||candName)||(selectedCode&&codeKey(selectedCode)!==codeKey(x.code))) return;
     const count = packCount(o.title);
     offers.push({ ...o, score, count, unit: o.price / count });
   });
@@ -1202,12 +1202,12 @@ async function searchByName(prefix){
   if (!name||badText(name)) { msg.textContent = "請先選擇或輸入清楚的商品名稱。"; return; }
   const seq=invalidateReads(prefix);
   if(prefix==="f"){lookupId++;$("packStatus").textContent=""}
-  const query = [brand, name, spec].filter(Boolean).join(" ");
+  const query = distinctParts(name,brand,spec).join(" ");
   msg.textContent = "用名稱搜尋公開商品庫中…";
   box.innerHTML = "";
   const hosts = ["world.openfoodfacts.org", "world.openproductsfacts.org",
                  "world.openbeautyfacts.org"];
-  const fields = "code,product_name,product_name_zh,product_name_zh-TW," +
+  const fields = "code,countries_tags,countries,product_name_zh_tw,product_name_zh_Hant,product_name,product_name_zh,product_name_zh-TW," +
     "product_name_en,product_name_ja,product_name_ko,product_name_th,brands,brands_zh,quantity,image_front_small_url," +
     "image_front_url,origins,manufacturing_places,countries,manufacturer";
   const results = await Promise.all(hosts.map(async host => {
@@ -1240,31 +1240,31 @@ async function searchByName(prefix){
   };
   const seen = new Set();
   const list = [];
+  const selectedCode=digitsOf($(prefix+"-barcode").value);
   // 已知台灣商品：名稱沾邊直接列為候選
   Object.entries(KNOWN_PRODUCTS).forEach(([code, known]) => {
-    if (relevance(known.name + (known.brand || "")) >= 2) {
+    if ((!selectedCode||codeKey(selectedCode)===codeKey(code))&&!conflicts(known.name,spec)&&relevance(known.name + (known.brand || "")) >= 2) {
       seen.add(code);
       list.push({ code, name: known.name, brand: known.brand || "",
-        spec: "", image: known.image || "", origin: "台灣",
-        manufacturer: known.brand || "",
+        spec: "", image: known.image || "", origin: "",
+        manufacturer: "",
         productUrl: known.productUrl || "", category: "食品", score: 99 });
     }
   });
-  results.flat().forEach(x => {
-    const candName = x["product_name_zh-TW"] || x.product_name_zh ||
-      x.product_name_ja || x.product_name_ko || x.product_name_th || x.product_name_en || x.product_name || "";
+  results.flat().sort((a,b)=>twInfo(b).score-twInfo(a).score).forEach(x => {
+    const info=twInfo(x),candName=info.name;
     if (!candName || !x.code || seen.has(x.code)||badText(candName)) return;
     const rawBrand = String(x.brands_zh || x.brands || "").split(",")[0].trim();
     const score = relevance(candName + rawBrand);
     if (score < 3) return;
     seen.add(x.code);
-    list.push({ score,
+    list.push({ score:score+info.score*3,
       code: x.code, name: candName,
-      brand: BRAND_ZH[rawBrand.toLowerCase()] || rawBrand,
+      brand: rawBrand,
       spec: x.quantity || "",
       image: normalizeImageUrl(x.image_front_url || x.image_front_small_url),
-      origin: countryZh(x.origins || x.manufacturing_places || x.countries),
-      manufacturer: x.manufacturer || rawBrand,
+      origin: countryZh(x.manufacturing_places),
+      manufacturer: x.manufacturer || "",
       productUrl: "https://" + x.host + "/product/" + encodeURIComponent(x.code),
       category: x.host.includes("openfoodfacts") ? "食品" : "其他"
     });
@@ -1290,7 +1290,7 @@ async function searchByName(prefix){
              : '<img alt="">') +
     '<span class="cand-main"><span>' + esc(c.name) + '</span>' +
     '<span class="small" style="display:block">' +
-    esc([c.brand, c.spec, "條碼 " + c.code].filter(Boolean).join("・")) +
+    esc([...distinctParts(c.name,c.brand,c.spec).slice(1),"條碼 "+c.code].join("・")) +
     "</span></span></button>").join("");
 }
 function applyCandidate(prefix, cand){
@@ -1306,11 +1306,7 @@ function applyCandidate(prefix, cand){
   };
   const filled = [];
   if (setBlank("barcode", cand.code)) filled.push("條碼");
-  const nameEl = $(prefix + "-name");
-  if (hasChinese(cand.name) && (!hasChinese(nameEl.value) ||
-      cand.name.length > nameEl.value.trim().length)) {
-    nameEl.value = cand.name; filled.push("商品名稱");
-  }
+  if(setBlank("name",cand.name))filled.push("商品名稱");
   [["brand","品牌"],["spec","規格"],["origin","產地"],
    ["manufacturer","製造廠商"],["category","品項分類"],
    ["image","圖片"],["productUrl","商品網址"]].forEach(([f, label]) => {
@@ -1363,7 +1359,10 @@ function loadTesseract(){
 }
 const readSeq={e:0,f:0};
 let lastPack=null;
-function invalidateReads(prefix){return ++readSeq[prefix]}
+function invalidateReads(prefix){
+  $(prefix+"-matches").replaceChildren();$(prefix+"-source").textContent="";
+  return ++readSeq[prefix];
+}
 function showWords(prefix,words){
   const box=$(prefix+"-nameResults"),msg=$(prefix+"-searchMsg");
   box.replaceChildren();
@@ -1464,7 +1463,7 @@ const BRAND_ZH = { "uni-president":"統一陽光", "uni president":"統一陽光
   "kuang chuan":"光泉", "wei chuan":"味全", "coca-cola":"可口可樂",
   "pepsi":"百事", "nestle":"雀巢", "nestlé":"雀巢", "bull head":"牛頭牌",
   "hey song":"黑松", "vitalon":"維他露", "king car":"金車" };
-const OFF_FIELDS = "product_name,product_name_zh,product_name_zh-TW," +
+const OFF_FIELDS = "countries_tags,product_name_zh-Hant,product_name,product_name_zh,product_name_zh-TW," +
   "product_name_ja,product_name_ko,product_name_th,product_name_en,generic_name,generic_name_zh,generic_name_en," +
   "brands,brands_zh,brands_en,quantity," +
   "image_front_url,image_front_small_url,image_url,categories," +
@@ -1494,14 +1493,14 @@ async function upcLookup(input,report){
   const code=gtin.length===13&&gtin.startsWith("0")?gtin.slice(1):gtin;
   if(![12,13].includes(code.length))return null;
   try{
-    const res=await fetchWithTimeout("https://api.upcitemdb.com/prod/trial/lookup?upc="+code,4500,{credentials:"omit",referrerPolicy:"no-referrer"});
+    const res=await fetchWithTimeout("https://api.upcitemdb.com/prod/trial/lookup?upc="+code,3000,{credentials:"omit",referrerPolicy:"no-referrer"});
     if(res.status===404)return null;
     if(!res.ok)throw Error();
     const data=await res.json();
     const item=data.items?.find(x=>[x.upc,x.ean,x.gtin].some(n=>n&&codeKey(n)===codeKey(input))&&typeof x.title==="string"&&x.title.trim());
     if(!item||badText(item.title))return null;
-    const original=item.title.trim().slice(0,240), t=await translateToZh(original);
-    return {barcode:input,name:(t||original).slice(0,250),enName:original,translated:!!t,brand:String(item.brand||"").slice(0,160),spec:String(item.size||"").slice(0,120),image:normalizeImageUrl(item.images?.[0]),qty:1,exact:true,productUrl:"https://www.upcitemdb.com/upc/"+code};
+    const original=item.title.trim().slice(0,240);
+    return {barcode:input,name:original,enName:original,translated:false,brand:String(item.brand||"").slice(0,160),spec:String(item.size||"").slice(0,120),image:normalizeImageUrl(item.images?.[0]),qty:1,exact:true,productUrl:"https://www.upcitemdb.com/upc/"+code};
   }catch{report.errors++;return null}
 }
 function packLanguage(selected,code){
@@ -1587,13 +1586,15 @@ function fallbackReader(id){
 let lookupId=0;
 async function fetchOffProduct(host, barcode,report){
   try{
-    const res=await fetchWithTimeout("https://"+host+"/api/v2/product/"+barcode+".json?lc=zh&fields=code,product_name_zh_tw,product_name_zh_Hant,"+OFF_FIELDS,5200);
+    const res=await fetchWithTimeout("https://"+host+"/api/v2/product/"+barcode+".json?lc=zh&cc=tw&fields=code,product_name_zh_tw,product_name_zh_Hant,"+OFF_FIELDS,3000);
     if(res.status===404)return null;
     if(!res.ok)throw Error();
     const data=await res.json(),p=data.product;
     if(Number(data.status)===0)return null;
     if(!p||Number(data.status)!==1||((p.code||data.code)&&codeKey(p.code||data.code)!==codeKey(barcode)))throw Error();
-    return {host,product:p};
+    if(!p.code&&!data.code)return null;
+    if(data.code&&codeKey(data.code)!==codeKey(barcode))return null;
+    return {host,product:{...p,code:p.code||data.code}};
   }catch{report.errors++;return null}
 }
 // 資料庫沒圖時，用品牌+品名在 Open Food Facts 搜尋同系列商品圖片
@@ -1680,7 +1681,7 @@ const KNOWN_PRODUCTS = {
     name: "泰國Clorets西瓜風味無糖薄荷錠15.4g", brand: "Clorets"
   },
   "4710088435323": {
-    name: "統一陽光低糖高纖豆漿400ml", brand: "統一陽光",
+    name: "統一陽光低糖高纖豆漿400ml", brand: "統一陽光", market:"TW",
     image: "https://tb-static.uber.com/prod/image-proc/processed_images/" +
       "c22de0230d34af296479a0b2803b33c7/" +
       "b4665c191b34baf3d0e0fa45dfdd3d1d.jpeg",
@@ -1688,155 +1689,225 @@ const KNOWN_PRODUCTS = {
       "254020-21320051-4710088435323"
   }
 };
-// 用品牌+口味/品類標籤組出可讀名稱（避免泰文等音譯誤翻，如 ลีเฌอ→列日）
-function descriptorName(brand, origin, spec, hits){
-  const text = hits.map(h => [
-    (h.product.categories_tags || []).join(" "),
-    (h.product.labels_tags || []).join(" "),
-    h.product.ingredients_text_en || "", h.product.ingredients_text || ""
-  ].join(" ")).join(" ").toLowerCase();
-  const flavor = [["watermelon","西瓜風味"],["grape","葡萄風味"],
-    ["strawberry","草莓風味"],["lemon","檸檬風味"],["orange","柳橙風味"],
-    ["apple","蘋果風味"],["peach","水蜜桃風味"],["coffee","咖啡"],
-    ["chocolate","巧克力"],["matcha","抹茶"]]
-    .find(([k]) => text.includes(k));
-  const type = [["mints","薄荷錠"],["chewing-gum","口香糖"],
-    ["candies","糖果"],["candy","糖果"],["biscuits","餅乾"],
-    ["cookies","餅乾"],["chips","洋芋片"],["noodles","麵"],
-    ["soy-milk","豆漿"],["milk","牛奶"],["juice","果汁"],
-    ["tea","茶"],["coffee","咖啡"]]
-    .find(([k]) => text.includes(k));
-  if (!flavor && !type) return "";
-  const sugarFree = /sugar-free|no-sugar|no-added-sugar/.test(text)
-    ? "無糖" : "";
-  return (origin && origin !== "台灣" ? origin : "") + brand +
-    (flavor ? flavor[1] : "") + sugarFree + (type ? type[1] : "") +
-    (spec ? spec.replace(/\s+/g, "") : "");
+// 台灣通路提供線索。只有相符的 GTIN 和同一筆商品資料能作為條碼結果。
+const normLabel=v=>String(v??"").normalize("NFKC").toLowerCase().replace(/臺/g,"台")
+  .replace(/毫升|毫公升/g,"ml").replace(/公克/g,"g").replace(/公斤/g,"kg").replace(/公升/g,"l")
+  .replace(/[\s·・\-_/／【】()]/g,"");
+function containsLabel(name,label){
+  const a=normLabel(name),b=normLabel(label);
+  const tokens=v=>String(v||"").normalize("NFKC").trim().toLowerCase().replace(/[^a-z0-9]+/g," ");
+  if(/^[a-z][a-z0-9 -]*$/i.test(label||"")&&(" "+tokens(name)+" ").includes(" "+tokens(label)+" "))return true;
+  if(!b)return false;
+  let i=-1;
+  while((i=a.indexOf(b,i+1))>=0){
+    const left=a[i-1]||"",right=a[i+b.length]||"";
+    if(/^\d/.test(b)&&/[\d.]/.test(left))continue;
+    if(/^[a-z]/.test(b)&&/[a-z]/.test(left))continue;
+    if(/[a-z]$/.test(b)&&/[a-z]/.test(right))continue;
+    if(/\d$/.test(b)&&/\d/.test(right))continue;
+    return true;
+  }
+  return false;
 }
-async function fetchProductByBarcode(input,report={errors:0}){
-  const barcode=queryCode(input), knownLocal=KNOWN_PRODUCTS[barcode];
-  if(knownLocal)return {...knownLocal,exact:true,barcode:input,category:"食品",qty:1};
-  const hits=(await Promise.all(["world.openfoodfacts.org","world.openproductsfacts.org","world.openbeautyfacts.org"].map(host=>fetchOffProduct(host,barcode,report)))).filter(Boolean);
-  if(!hits.length)return upcLookup(input,report);
-  const pick = fn => {
-    for (const h of hits) { const v = fn(h.product); if (v && (typeof v!=="string"||v.startsWith("https://")||!badText(v))) return v; }
-    return "";
-  };
-  const zhName = pick(x => x["product_name_zh-TW"] || x.product_name_zh_tw || x.product_name_zh_Hant || x.product_name_zh ||
-                           x.generic_name_zh);
-  const enName = pick(x => x.product_name_en || x.generic_name_en);
-  const origName = pick(x => x.product_name || x.product_name_ja || x.product_name_ko || x.product_name_th || x.generic_name);
-  if (!zhName && !enName && !origName) return upcLookup(input,report);
-  let name = zhName || enName || origName || "";
-  let rawBrand = pick(x => (x.brands_zh || x.brands_en || x.brands || "")
-    .split(",")[0].trim());
-  let brand = BRAND_ZH[rawBrand.toLowerCase()] || rawBrand;
-  let translated = false;
-  const knownEarly = KNOWN_PRODUCTS[barcode];
-  const origin0 = pick(x => x.origins_zh || countryZh(x.origins) ||
-    x.manufacturing_places_zh || countryZh(x.manufacturing_places) ||
-    x.countries_zh || countryZh(x.countries));
-  const spec0 = pick(x => x.quantity);
-  const built = descriptorName(brand, origin0, spec0, hits);
-  if (knownEarly && knownEarly.name) {
-    name = knownEarly.name;
-  } else if (!/[ぁ-ヿ가-힣ก-๛]/.test(name) && !hasChinese(name) && built &&
-      (!enName || !/[A-Za-z]/.test(name))) {
-    name = built;
-  } else if (!hasChinese(name)||/[ぁ-ヿ가-힣ก-๛]/.test(name)) {
-    const t = await translateToZh(name);
-    if (t && !(built && t.length <= 3)) { name = t; translated = true; }
-    else if (built) name = built;
+function distinctParts(...parts){
+  const result=[];
+  for(const value of parts){
+    const part=String(value||"").trim();
+    if(part&&!result.some(other=>containsLabel(other,part)))result.push(part);
   }
-  if (brand && !hasChinese(brand) && !BRAND_ZH[rawBrand.toLowerCase()]) {
-    const t = await translateToZh(brand);
-    if (t) brand = t;
-  }
-  // 台灣品牌中文名 + 中文品名，組出台灣常見完整名稱（如 統一陽光低糖高纖豆漿）
-  if (BRAND_ZH[rawBrand.toLowerCase()] && hasChinese(name) &&
-      !name.startsWith(brand)) {
-    name = brand + name;
-  }
-  let image = normalizeImageUrl(pick(x => x.image_front_url || x.image_url || x.image_front_small_url));
-  const first = hits[0];
-  const known = KNOWN_PRODUCTS[barcode];
-  let productUrl = "https://" + first.host + "/product/" +
-    encodeURIComponent(barcode);
-  if (known) {
-    if (known.name && (!hasChinese(name) || known.name.includes(name) ||
-        name.length <= 3)) name = known.name;
-    if (known.brand && !hasChinese(brand)) brand = known.brand;
-    if (!image && known.image) image = known.image;
-    if (known.productUrl) productUrl = known.productUrl;
-  }
-  return {
-    barcode, name, brand, translated, exact:hits.some(({product:p})=>p.code&&codeKey(p.code)===codeKey(input)&&[p.product_name,p.product_name_zh,p.product_name_en,p.product_name_ja,p.product_name_ko,p.product_name_th].some(v=>v&&v===(zhName||enName||origName))),
-    enName: enName || origName || "",
-    spec: pick(x => x.quantity),
-    image,
-    origin: pick(x => x.origins_zh || countryZh(x.origins) ||
-      x.manufacturing_places_zh || countryZh(x.manufacturing_places) ||
-      x.countries_zh || countryZh(x.countries)),
-    manufacturer: pick(x => x.manufacturer || x.manufacturers) ||
-      rawBrand || "",
-    category: first.host.includes("openfoodfacts") ? "食品" : "其他",
-    qty: 1,
-    productUrl
-  };
+  return result;
 }
-async function lookupBarcode(value){
-  const c=ctx, id=++lookupId;
-  if(!c)return;
-  invalidateReads("f");
-  $("packStatus").textContent="";
-  const msg=$("lookupMsg"),links=$("lookupLinks");
-  links.replaceChildren();
-  const raw=digitsOf(value), barcode=scannedCode(raw);
-  marketLinks(barcode);
-  const existing=raw&&state.items.find(i=>digitsOf(i.barcode)===raw||(barcode&&codeKey(i.barcode)===codeKey(barcode)));
-  if(existing){
-    msg.textContent="已在家庭庫存找到「"+existing.name+"」，可直接增加批次。";
-    openEditDialog(existing);return;
+function cardFacts(i){
+  const badge=expiryBadge(i),date=nearestExpiry(i);
+  const detail=distinctParts(i.name,i.brand,i.spec,i.location).slice(1);
+  if(date&&!badge)detail.push(date+" 到期");
+  return '<div class="meta">'+esc(detail.join(" · "))+'</div>'+
+    (badge||isLow(i)?'<div class="flags">'+badge+(isLow(i)?'<span class="badge danger">低庫存</span>':"")+'</div>':"");
+}
+function sizeOf(text){
+  const s=normLabel(text);
+  const size=s.match(/(\d+(?:\.\d+)?)(kg|ml|mg|g|l|oz)(?![a-wyz])/);
+  const count=s.match(/(?:×|x|\*)(\d+)(?![\d.])/i)||s.match(/(\d+)(?:入|瓶裝|罐裝|袋裝|盒裝|包裝)/);
+  const qty=size?Number(size[1])*({kg:1000,l:1000,mg:.001}[size[2]]||1):0;
+  return {size:qty?qty+(/l/.test(size[2])?"ml":size[2]==="oz"?"oz":"g"):"",units:count?Number(count[1]):null};
+}
+function conflicts(a,b){
+  const x=sizeOf(a),y=sizeOf(b);
+  if(x.size&&y.size&&x.size!==y.size)return true;
+  return Boolean((x.units&&y.units&&x.units!==y.units)||
+    (x.size&&y.size&&(x.units||1)!==(y.units||1)));
+}
+function twInfo(x){
+  const twName=[x["product_name_zh-TW"],x.product_name_zh_tw,x.product_name_zh_Hant,x["product_name_zh-Hant"]]
+    .find(v=>!badText(v)&&v.length<=256&&hasChinese(v)&&v.trim());
+  const twMarket=[x.countries_tags,x.countries,x.countries_zh].flat()
+    .some(v=>String(v||"").split(/[,;、]/).some(c=>/^(?:(?:en|zh):)?(?:台灣|臺灣|台湾|taiwan|tw)$/i.test(c.trim())));
+  const name=[twName,x.product_name_zh,x.product_name,x.product_name_ja,x.product_name_ko,x.product_name_th,x.product_name_en]
+    .find(v=>!badText(v)&&v.trim()&&v.length<=256);
+  return {name:name?.trim(),twMarket,twName:!!twName,
+    score:(twName?8:0)+(twMarket?4:0)+(name&&hasChinese(name)?1:0)};
+}
+function marketProduct(hit,input){
+  if(!hit)return null;
+  const x=hit.product,info=twInfo(x);
+  if(!info.name||!x.code||codeKey(x.code)!==codeKey(input))return null;
+  const field=(...list)=>list.find(v=>typeof v==="string"&&!badText(v)&&v.trim()&&v.length<=256)?.trim()||"";
+  const spec=field(x.quantity),brand=field(x.brands_zh,x.brands,x.brands_en).split(",")[0].trim();
+  if(conflicts(info.name,spec))return null;
+  const source=hit.host.includes("foodfacts")?"Open Food Facts":hit.host.includes("beautyfacts")?"Open Beauty Facts":"Open Products Facts";
+  const producer=field(x.manufacturer,x.manufacturers);
+  return {barcode:input,name:info.name,score:info.score,exact:true,tw:info.twMarket||info.twName,
+    source:(info.twMarket?"台灣販售":info.twName?"繁中品名":"全球條碼")+" · "+source,
+    spec,brand,manufacturer:producer,origin:countryZh(field(x.manufacturing_places_zh,x.manufacturing_places)),
+    category:source==="Open Food Facts"?"食品":source==="Open Beauty Facts"?"美妝":"",
+    image:normalizeImageUrl(x.image_front_url||x.image_url||x.image_front_small_url),
+    productUrl:"https://"+hit.host+"/product/"+encodeURIComponent(queryCode(input)),qty:1};
+}
+function chooseProduct(hits,code,ref={}){
+  const results=hits.map(hit=>marketProduct(hit,code)).filter(Boolean)
+    .filter(i=>!conflicts([ref.name,ref.spec].join(" "),[i.name,i.spec].join(" ")));
+  results.sort((a,b)=>b.score-a.score);
+  const best=results[0];
+  if(!best)return null;
+  // A localised name never overrides conflicting pack sizes or an unrelated existing name.
+  const clash=results.some(i=>conflicts(best.spec||best.name,i.spec||i.name)||
+    (i.tw&&best.tw&&hasChinese(i.name)&&hasChinese(best.name)&&!relatedNames(i.name,best.name)));
+  return {...best,review:clash||!best.tw||Boolean(ref.name&&!relatedNames(ref.name,best.name))};
+}
+function relatedNames(a,b){
+  const core=v=>normLabel(v).replace(/\d+(?:\.\d+)?(?:mg|ml|kg|oz|g|l|入)?/g,"");
+  const x=core(a),y=core(b);
+  if(!x||!y)return false;
+  if(x===y)return true;
+  if(Math.min(x.length,y.length)>=2&&(x.includes(y)||y.includes(x)))return true;
+  return false;
+}
+function twSuggestions(offers,code,ref={}){
+  const seen=new Set(),items=[];
+  for(const o of offers||[]){
+    const raw=String(o.title||"").trim().normalize("NFKC");
+    const numbers=raw.match(/(?<!\d)(?:\d{12,14}|\d{8})(?!\d)/g)||[];
+    if(numbers.some(n=>validCode(n)&&codeKey(n)!==codeKey(code)))continue;
+    const name=raw.replace(/(?<!\d)(?:\d{12,14}|\d{8})(?!\d)/g,n=>codeKey(n)===codeKey(code)?"":n)
+      .replace(/^[\s\-|·]+|[\s\-|·]+$/g,"").trim();
+    if(!name||name.length>160||badText(name)||!hasChinese(name)||seen.has(normLabel(name)))continue;
+    if(conflicts(name,[ref.name,ref.spec].join(" ")))continue;
+    if(ref.name&&hasChinese(ref.name)&&!relatedNames(ref.name,name))continue;
+    if(ref.name&&normLabel(name)===normLabel(ref.name))continue;
+    seen.add(normLabel(name));items.push(name);
+    if(items.length>=3)break;
   }
-  if(!barcode){
-    msg.textContent=raw?"條碼長度或檢查碼不符，請核對包裝數字或重新掃描。":"請先輸入或掃描條碼。";return;
+  return items;
+}
+async function fetchProductByBarcode(input,report={errors:0},ref={}){
+  const code=queryCode(input),known=KNOWN_PRODUCTS[code];
+  if(known){
+    const tw=known.market==="TW";
+    if(!conflicts(known.name,ref.spec)&&!conflicts(known.name,ref.name)){
+      return {...known,barcode:input,category:"食品",qty:1,exact:true,tw,
+        review:!tw||!!(ref.name&&!relatedNames(ref.name,known.name)),
+        source:tw?"台灣通路 · 內建條碼":"國際商品 · 內建條碼"};
+    }
+    return null;
   }
-  if(($("f-name").value.trim()||$("f-image").value||($("f-barcode").value&&codeKey($("f-barcode").value)!==codeKey(barcode)))&&!confirm("重新查詢會清空尚未儲存的商品表單，繼續嗎？")){msg.textContent="已保留原表單。";return}
-  clearForm();
-  $("f-nameResults").replaceChildren();$("f-searchMsg").textContent="";
-  marketLinks(barcode);
-  $("barcodeInput").value=$("f-barcode").value=barcode;
-  const current=()=>ctx===c&&lookupId===id&&$("f-barcode").value===barcode;
+  const hosts=["world.openfoodfacts.org","world.openproductsfacts.org","world.openbeautyfacts.org"];
+  const hits=await Promise.all(hosts.map(host=>fetchOffProduct(host,code,report)));
+  const best=chooseProduct(hits,input,ref);
+  if(best)return best;
+  const upc=await upcLookup(input,report);
+  if(!upc||conflicts(upc.name,upc.spec)||conflicts(upc.spec||upc.name,ref.spec||ref.name))return null;
+  return {...upc,tw:false,review:true,source:"全球條碼 · UPCitemdb"};
+}
+const barcodeFields={name:"品名",brand:"品牌",spec:"規格",category:"分類",manufacturer:"製造廠商",origin:"產地",image:"照片",productUrl:"商品網址"};
+function addMissing(prefix,product){
+  const filled=[];
+  for(const [key,label] of Object.entries(barcodeFields)){
+    const el=$(prefix+"-"+key);
+    if(!el||el.value.trim()||!product[key])continue;
+    const value=key==="image"?normalizeImageUrl(product[key]):key==="productUrl"?safeLink(product[key]):String(product[key]).trim();
+    if(value){el.value=value;filled.push(label)}
+  }
+  if(filled.includes("照片"))updateImagePreview(prefix);
+  return filled;
+}
+function existingProduct(code,except=""){
+  return code&&state.items.find(i=>i.id!==except&&codeKey(i.barcode)===codeKey(code));
+}
+function showExisting(prefix,item){
+  if(prefix==="e"){$("editSearchMsg").textContent="已有「"+item.name+"」使用此條碼，請編輯原商品。";return}
+  $("lookupMsg").textContent="家庭庫存已有這件商品，請直接增加批次。";
+  openEditDialog(item);
+}
+// Run both lookups concurrently. A stalled price service must not block a GTIN match.
+async function lookupForForm(prefix,code,current){
+  const box=$(prefix+"-matches"),msg=$(prefix+"-source");
+  const ref={name:$(prefix+"-name").value.trim(),spec:$(prefix+"-spec").value.trim()};
   const report={errors:0};
-  msg.textContent="已讀取 "+barcode+"，正在查詢食品、美妝與日用品…";
-  let found;
-  try{found=await fetchProductByBarcode(barcode,report)}catch{report.errors++}
-  if(!current())return;
+  box.replaceChildren();msg.textContent="正在比對台灣通路與商品條碼…";
+  const query=queryCode(code);
+  const priceTask=KNOWN_PRODUCTS[query]?.market==="TW"||ref.name?null:
+    fetchFeebeePrices([...new Set([code,query])],3000).catch(()=>null);
+  let found=null;
+  try{found=await fetchProductByBarcode(code,report,ref)}catch{report.errors++}
+  if(!current())return null;
+  const tw=document.createElement("div");
+  box.append(tw);
+  function button(parent,label,fn){
+    const b=document.createElement("button");
+    b.type="button";b.className="choice6";b.textContent=label;
+    b.onclick=()=>{if(current())fn()};
+    parent.append(b);
+  }
+  if(found&&!found.review){
+    const fields=addMissing(prefix,found);
+    msg.textContent=found.source+(fields.length?" · 已補上"+fields.join("、"):" · 沒有需補的空欄");
+    return found;
+  }
   if(found){
-    fillForm({...found,barcode});marketLinks(barcode);
-    msg.textContent="已帶入「"+found.name+"」，請核對品名、規格和數量後儲存。";
-    if(found.translated){$("nameHint").textContent="自動翻譯，原名 "+found.enName;$("nameHint").style.display=""}
-    $("itemForm").scrollIntoView({block:"start"});return;
+    msg.textContent=found.source+" · 請核對品名及包裝";
+    const label=distinctParts(found.name,found.spec).join(" · ");
+    button(box,"採用條碼資料 · "+label,()=>{
+      if(!current())return;
+      const changed=addMissing(prefix,found);
+      msg.textContent=found.source+(changed.length?" · 已補上"+changed.join("、"):" · 已保留原有欄位");
+      box.replaceChildren();
+    });
+  }else{
+    msg.textContent=report.errors?"部分商品庫未回應，已保留條碼。":"沒有符合條碼與包裝的資料，請填寫品名。";
   }
-  msg.textContent=(report.errors?"部分公開資料庫無法連線或暫時限流。":"公開資料庫沒有可用品名。")+"已保留條碼，儲存後下次可直接辨識。";
-  const action=(label,fn)=>{
-    const b=document.createElement("button");b.type="button";b.textContent=label;
-    b.onclick=()=>{if(current())fn();else msg.textContent="表單已變更，請重新查詢。"};links.append(b);return b;
-  };
-  action("拍包裝並附照片",()=>$("packCamera").click());
-  action("自行填寫品名",()=>$("f-name").focus());
-  action("再查一次",()=>lookupBarcode(barcode));
-  for(const [name,url] of [["Google 搜尋","https://www.google.com/search?q="],["飛比搜尋","https://feebee.com.tw/s/?q="]]){
-    const a=document.createElement("a");a.className="linkbtn";a.href=url+barcode;a.target="_blank";a.rel="noopener noreferrer";a.textContent=name+" ↗";links.append(a);
+  if(priceTask&&!ref.name){
+    priceTask.then(offers=>{
+      if(!current()||!offers||$(prefix+"-name").value.trim())return;
+      const names=twSuggestions(offers,code,{name:found?.name||"",spec:ref.spec||found?.spec||""});
+      if(!names.length)return;
+      const hint=document.createElement("p");hint.className="small";
+      hint.textContent="台灣飛比 · 條碼未驗證，點選只填品名";
+      tw.append(hint);
+      for(const name of names)button(tw,name,()=>{
+        const input=$(prefix+"-name");
+        if(!input.value.trim()){input.value=name;$(prefix+"-nameResults").replaceChildren();$(prefix+"-searchMsg").textContent="";box.replaceChildren();msg.textContent="已選台灣通路品名，請確認後儲存。";input.focus()}
+      });
+    });
   }
-  const status=document.createElement("p");links.append(status);status.textContent="正在比對台灣通路…";
-  try{
-    const rows=await fetchFeebeePrices([...new Set([barcode,queryCode(barcode)])]);
-    if(!current())return;
-    const names=[...new Set(rows.map(r=>r.title.trim()).filter(n=>!badText(n)&&n.length<=256))].slice(0,3);
-    status.textContent=names.length?"飛比候選品名，請確認包裝與容量後點選填入":"通路未提供候選品名，請拍包裝或自行填寫。";
-    for(const name of names)action(name,()=>{$("f-name").value=name;$("f-name").focus()});
-  }catch{if(current())status.textContent="台灣通路查詢暫時無法使用，可直接拍包裝或填寫。"}
+  return null;
+}
+async function lookupBarcode(value,prefix="f"){
+  const c=ctx;if(!c)return;
+  const edit=prefix==="e",seq=invalidateReads(prefix),id=edit?lookupId:++lookupId;
+  const input=$(prefix+"-barcode"),raw=digitsOf(value),code=scannedCode(raw);
+  const msg=edit?$("editSearchMsg"):$("lookupMsg");
+  $(prefix+"-matches").replaceChildren();$(prefix+"-source").textContent="";
+  msg.textContent="";
+  if(!edit){$("packStatus").textContent="";$("lookupLinks").replaceChildren();marketLinks(code)}
+  $(prefix+"-searchMsg").textContent="";$(prefix+"-nameResults").replaceChildren();
+  const item=existingProduct(code||raw,edit?$("e-id").value:"");
+  if(item){showExisting(prefix,item);return}
+  if(!code){msg.textContent=raw?"條碼檢查碼或位數不符，請核對包裝。":"請先輸入或掃描條碼。";return}
+  if(!edit&&input.value&&codeKey(input.value)!==codeKey(code)&&!confirm("要改用新條碼嗎？已填寫的資料會保留。"))return;
+  input.value=code;
+  const current=()=>ctx===c&&readSeq[prefix]===seq&&input.value===code&&(edit?$("editDialog").open:lookupId===id);
+  if(!edit)$("itemForm").scrollIntoView({block:"start"});
+  await lookupForForm(prefix,code,current);
 }
 $("itemForm").addEventListener("input",e=>{
   if(e.target.id==="retryLang")return;
@@ -1846,79 +1917,13 @@ $("itemForm").addEventListener("input",e=>{
     if(e.target.id==="f-barcode")marketLinks(digitsOf(e.target.value));
   }
 });
-$("barcodeInput").addEventListener("input",()=>{lookupId++;$("lookupLinks").replaceChildren();$("lookupMsg").textContent=""});
-
-$("btnEditSearch").addEventListener("click", async () => {
-  const c=ctx,seq=invalidateReads("e");
-  const msg = $("editSearchMsg");
-  const raw=digitsOf($("e-barcode").value), barcode=scannedCode(raw);
-  if(raw&&!barcode){msg.textContent="請核對條碼位數與檢查碼。";return}
-  if (!barcode) { searchByName("e"); return; }
-  const btn = $("btnEditSearch");
-  btn.disabled = true; btn.textContent = "搜尋中…";
-  msg.textContent = "用條碼 " + barcode + " 查詢網路資料中…";
-  try {
-    const report={errors:0},found=await fetchProductByBarcode(barcode,report);
-    if(seq!==readSeq.e||!$("editDialog").open||digitsOf($("e-barcode").value)!==raw)return;
-    if(!found&&report.errors){msg.textContent="部分商品庫未能連線，請稍後重試或拍照辨識品名。";return}
-    if(ctx!==c)return;
-    if (!found) {
-      msg.innerHTML = "公開資料庫查不到這個條碼的其他資料，可用 " +
-        '<a target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
-        encodeURIComponent(barcode) + '">Google 搜條碼 ↗</a> 或 ' +
-        '<a target="_blank" rel="noopener" href="https://feebee.com.tw/s/?q=' +
-        encodeURIComponent(barcode) + '">飛比搜條碼 ↗</a> 手動找，再填回欄位。';
-      return;
-    }
-    const labels = { name:"商品名稱", brand:"品牌", category:"品項分類",
-      manufacturer:"製造廠商", origin:"產地", spec:"規格",
-      image:"圖片網址", productUrl:"商品網址" };
-    const filled = [];
-    Object.keys(labels).forEach(f => {
-      const el = $("e-" + f);
-      const value = found[f];
-      if (!el || !value) return;
-      const blank = !el.value.trim();
-      // 名稱升級：目前不是中文換中文名；或查到更完整的台灣名稱
-      // （如 低糖高纖豆漿 → 統一陽光低糖高纖豆漿）
-      const nameUpgrade = f === "name" && hasChinese(value) &&
-        (!hasChinese(el.value) ||
-         el.value.trim().length <= 3 ||
-         (value.length > el.value.trim().length &&
-          value.includes(el.value.trim())));
-      // 品牌升級：英文品牌換中文品牌（如 Uni President → 統一陽光）
-      const brandUpgrade = f === "brand" && !hasChinese(el.value) &&
-                           hasChinese(value);
-      if (blank || nameUpgrade || brandUpgrade) {
-        el.value = value;
-        filled.push(labels[f]);
-      }
-    });
-    updateImagePreview("e");
-    let text = filled.length
-      ? "已帶入：" + filled.join("、") + "。確認後按「儲存變更」。"
-      : "查到了，但欄位都已填好，沒有其他可補的資料。";
-    if (!$("e-image").value.trim()) {
-      const q = encodeURIComponent(
-        [$("e-brand").value, $("e-name").value, barcode]
-          .filter(Boolean).join(" "));
-      msg.innerHTML = esc(text) + " 圖片還是找不到，可用 " +
-        '<a target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=' +
-        q + '">Google 圖片搜尋 ↗</a> 或 ' +
-        '<a target="_blank" rel="noopener" href="https://www.bing.com/images/search?q=' +
-        q + '">Bing 圖片搜尋 ↗</a> 找產品照片，複製圖片網址貼回欄位。';
-    } else {
-      msg.textContent = text;
-    }
-  } catch(e) {
-    msg.textContent = "搜尋失敗，請檢查網路後再試一次。";
-  } finally {
-    btn.disabled = false; btn.textContent = "🔍 搜尋網路資料";
-  }
+$("btnEditSearch").addEventListener("click",()=>{
+  const code=$("e-barcode").value.trim();
+  if(code)lookupBarcode(code,"e");else searchByName("e");
 });
-$("btnLookup").addEventListener("click", () => lookupBarcode($("barcodeInput").value));
-$("barcodeInput").addEventListener("keydown", e => {
-  if (e.key === "Enter") { e.preventDefault(); lookupBarcode(e.target.value); }
+$("btnLookup").addEventListener("click",() => lookupBarcode($("f-barcode").value));
+$("f-barcode").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){e.preventDefault();lookupBarcode(e.target.value)}
 });
 
 /* ===== 相機掃碼 =====
@@ -2075,31 +2080,27 @@ async function recordPack(file){
   const code=codes[0]||"";
   if(existingCode&&code&&codeKey(existingCode)!==codeKey(code)){status.textContent="照片條碼與表單不同，已保留原資料。請清空表單後重新拍攝。";return}
   const barcode=code||existingCode;
-  const item=barcode&&state.items.find(i=>codeKey(i.barcode)===codeKey(barcode));
+  const item=existingProduct(barcode);
   if(item){status.textContent="已在庫存中，請確認批次，未自動新增或更換圖片。";openEditDialog(item);return}
   $("f-image").value=photo.image;updateImagePreview("f");
   lastPack=null;$("ocrRetry").hidden=true;
   $("f-nameResults").replaceChildren();$("f-searchMsg").textContent="";
-  if(code)$("barcodeInput").value=$("f-barcode").value=code;
+  if(code)$("f-barcode").value=code;
   marketLinks(barcode);
   let found=null;
-  if(code&&!existingCode){
-    status.textContent="讀到 "+code+"，查詢國際商品庫中…";
-    try{found=await fetchProductByBarcode(code,{errors:0})}catch{}
+  if(code){
+    status.textContent="條碼已讀取，正在比對台灣商品。";
+    found=await lookupForForm("f",code,current);
     if(!current())return;
   }
   if(found){
-    for(const k of ["name","brand","spec","category","productUrl","origin","manufacturer"]){
-      if(found[k]&&!$("f-"+k).value)$("f-"+k).value=k==="productUrl"?safeLink(found[k]):String(found[k]).slice(0,250);
-    }
-    if(found.translated){$("nameHint").textContent="原名 "+found.enName;$("nameHint").style.display=""}
     if(autoAllowed(auto,code,found,fresh)&&$("packAuto").checked&&!pendingConflict&&$("itemForm").checkValidity()){
       const data=collectForm("f");
       if(data.image&&data.qty===1&&data.barcode===code&&!state.items.some(i=>codeKey(i.barcode)===codeKey(code))&&saveItem(data,"")){
-        $("barcodeInput").value="";clearForm();switchView("home");toast("已新增 1 件「"+data.name+"」，同步狀態請看上方。");return;
+        clearForm();switchView("home");toast("已新增 1 件「"+data.name+"」，同步狀態請看上方。");return;
       }
     }
-    status.textContent="已帶入商品和照片，請確認後儲存。";
+    status.textContent="已附照片，請確認後儲存。";
   }else{
     lastPack=photo.canvas;
     $("retryLang").value=$("packLang").value;
@@ -2108,7 +2109,7 @@ async function recordPack(file){
     try{
       const words=await recognizePack(photo.canvas,lang,current);
       if(!current()||!words)return;
-      showWords("f",words);
+      if(!$("f-name").value.trim())showWords("f",words);
     }catch{
       if(!current())return;
       $("f-searchMsg").textContent="已保留照片。文字辨識失敗，請改語言或手動輸入。";
