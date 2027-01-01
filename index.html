@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://*.supabase.co https://world.openfoodfacts.org https://world.openproductsfacts.org https://world.openbeautyfacts.org https://commons.wikimedia.org https://zh.wikipedia.org https://api.openverse.org https://api.mymemory.translated.net https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.upcitemdb.com https://*.supabase.co https://world.openfoodfacts.org https://world.openproductsfacts.org https://world.openbeautyfacts.org https://commons.wikimedia.org https://zh.wikipedia.org https://api.openverse.org https://api.mymemory.translated.net https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob: https://cdn.jsdelivr.net; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; upgrade-insecure-requests">
 <meta name="theme-color" content="#f7c948">
 <title>商品紀錄與比價</title>
 <style>
@@ -188,6 +188,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 #lookupLinks p{width:100%;font-size:14px;margin:4px 0}#lookupLinks button{overflow-wrap:anywhere;text-align:left}#lookupMsg:not(:empty){background:#e1edf9;border-radius:12px;padding:12px;font-size:15px}
 #itemForm,input{scroll-margin-top:96px}.notice{color:#455f78}#authError{color:#972024}
 @media(max-width:620px){.stats{grid-template-columns:1fr 1fr;gap:9px}.stat{padding:10px 12px}.stat b{font-size:23px}#authPanel{width:calc(100% - 24px)}header h1{font-size:17px}header{padding:10px 12px}.toolbar{gap:7px}.toolbar button{font-size:13px;padding:8px;flex:auto}input,select,textarea{font-size:16px}#view-add>.card:first-child{padding:14px}.toolbar input[type=search]{flex-basis:100%}#barcodeInput{width:0;flex:1 1 130px}.grid2{gap:0 9px}}
+.packOpt{display:flex;align-items:center;gap:9px;margin-top:16px;font-weight:650;color:var(--ink)}.packOpt input{width:20px;height:20px;accent-color:#245778}#packStatus:empty,#marketLinks:empty{display:none}#packStatus{font-size:14px;line-height:1.6;color:#244e71;background:#dfebf7;border-radius:12px;padding:10px}#marketLinks{padding:10px 0}#marketLinks summary{cursor:pointer;font-weight:600;margin-bottom:10px}#translatePack{margin:6px 0}#f-image:has(+ #f-imagePreview img){text-overflow:ellipsis}@media(max-width:440px){.inventory-title button{padding:8px;font-size:14px}.inventory-title h2{font-size:18px}}
 </style>
 </head>
 <body>
@@ -198,7 +199,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 <section class="card" id="authPanel" aria-live="polite"><h2>家庭同步</h2><p class="notice" id="sessionLabel">確認登入狀態中…</p><div class="row"><button type="button" id="btnGoogleLogin" class="btn-primary" hidden>Google 登入</button><button type="button" id="btnSignOut" class="btn-danger" hidden>登出</button></div><div id="householdControls" hidden><label for="householdSelect">選擇家庭</label><select id="householdSelect"><option value="">請選擇</option></select><div class="row" style="margin-top:8px"><button id="btnNewHousehold" type="button">建立新家庭</button><button id="btnJoinHousehold" type="button">加入家庭（邀請碼）</button></div></div><p id="authError" class="notice" hidden></p><button id="btnRecoverDraft" type="button" hidden>下載無法開啟的本機草稿</button></section>
 <main hidden id="privateMain">
   <section class="view active" id="view-home">
-    <div class="inventory-title"><h2>我的庫存</h2><button id="quickScan" type="button">掃描條碼</button></div><div class="stats">
+    <div class="inventory-title"><h2>我的庫存</h2><div class="row"><button id="quickPhoto" type="button">拍照建檔</button><button id="quickScan" type="button">掃描條碼</button></div></div><div class="stats">
       <button type="button" class="stat" id="statCardTotal">
         <b id="statTotal">0</b>商品總數
         <span class="stat-sub" id="statExpiredSub">已過期 0</span></button>
@@ -249,7 +250,14 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 
   <section class="view" id="view-add">
     <div class="card">
-      <h2>掃描商品條碼</h2>
+      <h2>拍照建檔</h2>
+<div class="row"><button id="takePack" type="button" class="btn-primary grow">拍商品包裝</button><button id="pickPack" type="button">從相簿選取</button></div>
+<input hidden type="file" accept="image/*" capture="environment" id="packCamera"><input hidden type="file" accept="image/*" id="packGallery">
+<label for="packLang">包裝文字語言</label><select id="packLang"><option value="auto">依條碼提示，預設繁中＋英文</option><option value="chi_tra">繁體中文</option><option value="jpn">日文</option><option value="kor">韓文</option><option value="tha">泰文</option><option value="eng">英文</option><option value="chi_sim">簡體中文</option></select>
+<label class="packOpt"><input type="checkbox" id="packAuto">照片條碼精確命中時直接新增 1 件</label>
+<p class="notice">拍一件商品，讓品名或條碼清楚入鏡。照片在裝置辨識，儲存時壓縮照片會同步給家庭成員。條碼會查詢外部商品庫。文字辨識結果需確認，已有商品不會自動加量。</p>
+<p role="status" id="packStatus"></p>
+</div><div class="card"><h2>掃描商品條碼</h2>
       <div id="scanBox"></div>
       <div class="row" style="margin-top:10px">
         <button class="btn-yellow grow" id="btnScan">開啟相機掃描</button>
@@ -264,7 +272,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
         <button class="btn-primary" id="btnLookup">查商品</button>
       </div>
       <p class="notice" id="lookupMsg" role="status"></p>
-      <div id="lookupLinks" aria-live="polite"></div>
+      <div id="marketLinks"></div><div id="lookupLinks" aria-live="polite"></div>
     </div>
     <div class="card">
       <h2>沒有條碼的商品</h2>
@@ -285,11 +293,12 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
       </div>
       <div class="row" style="margin-top:8px">
         <button type="button" class="btn-small" id="f-btnNameSearch">🔍 用名稱搜尋同款</button>
-        <button type="button" class="btn-small" id="f-btnOcr">📷 拍照辨識文字</button>
+        <button type="button" class="btn-small" id="f-btnOcr">讀取包裝文字</button>
         <input type="file" id="f-ocrFile" accept="image/*" hidden>
       </div>
       <p class="notice" id="f-searchMsg"></p>
       <div id="f-nameResults"></div>
+<button type="button" id="translatePack" class="btn-small">品名翻成繁中</button><span class="small"> 只將品名送至 MyMemory</span>
       <div class="grid2">
         <div><label>品項分類</label><input id="f-category" list="categoryList" placeholder="食品"></div>
         <div><label>品牌</label><input id="f-brand"></div>
@@ -567,7 +576,7 @@ a.product-img{background:#f0f5fb;box-shadow:inset 2px 3px 9px #c4d5e65e}
 <script defer src="config.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script defer src="security.js"></script>
-<script defer src="app.js?v=scan3"></script>
+<script defer src="app.js?v=photo4"></script>
 
 </body>
 </html>
